@@ -247,9 +247,13 @@ export const CardWallet: React.FC = () => {
       // AES-GCM tag verification will fail if PIN is wrong
       let patientPrivateKey: CryptoKey;
       try {
+        const [ivHex, wrappedHex] = cardStore.wrappedPrivateKeyPinHex.includes(':')
+          ? cardStore.wrappedPrivateKeyPinHex.split(':')
+          : [cardStore.saltHex.slice(0, 24), cardStore.wrappedPrivateKeyPinHex];
+
         patientPrivateKey = await unwrapPrivateKey(
-          cardStore.wrappedPrivateKeyPinHex,
-          cardStore.saltHex.slice(0, 24), // IV slice
+          wrappedHex,
+          ivHex,
           wrappingKey,
           'deriveKey'
         );
@@ -335,13 +339,13 @@ export const CardWallet: React.FC = () => {
         newCardSecretHex,
         newPinSalt
       );
-      const { wrappedHex: newWrappedHex } = await wrapPrivateKey(privateKey, newPinWrappingKey);
+      const { wrappedHex: newWrappedHex, ivHex: newIvHex } = await wrapPrivateKey(privateKey, newPinWrappingKey);
 
       // Save updated card store
       storageService.saveCardStore({
         patientId: activePatient.id,
         cardSecretHex: newCardSecretHex,
-        wrappedPrivateKeyPinHex: newWrappedHex,
+        wrappedPrivateKeyPinHex: `${newIvHex}:${newWrappedHex}`,
         saltHex: bytesToHex(newPinSalt),
         iterations: 150000,
         updatedAt: new Date().toISOString(),

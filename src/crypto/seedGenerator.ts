@@ -163,7 +163,7 @@ export async function generateCryptographicSeed(): Promise<SeedGenerationResult>
 
     // 2. Derive key from PIN + cardSecret
     const pinWrappingKey = await derivePinWrappingKey(pin, cardSecretHex, pinSalt);
-    const { wrappedHex: wrappedPinHex } = await wrapPrivateKey(
+    const { wrappedHex: wrappedPinHex, ivHex: pinIvHex } = await wrapPrivateKey(
       keyPair.privateKey,
       pinWrappingKey
     );
@@ -180,7 +180,7 @@ export async function generateCryptographicSeed(): Promise<SeedGenerationResult>
     cardStores[p.id] = {
       patientId: p.id,
       cardSecretHex,
-      wrappedPrivateKeyPinHex: wrappedPinHex,
+      wrappedPrivateKeyPinHex: `${pinIvHex}:${wrappedPinHex}`,
       saltHex: bytesToHex(pinSalt),
       iterations: 150000,
       updatedAt: new Date().toISOString(),

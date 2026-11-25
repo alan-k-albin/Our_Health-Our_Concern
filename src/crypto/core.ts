@@ -1,5 +1,12 @@
 import { split, combine } from 'shamir-secret-sharing';
-import { DecryptedRecordPayload, TestReceipt } from '../types';
+import { 
+  DecryptedRecordPayload, 
+  TestReceipt, 
+  EncryptedRecord, 
+  Patient, 
+  Hospital, 
+  TestCategory 
+} from '../types';
 
 // ==========================================
 // 1. Byte & Hex Utilities
@@ -558,3 +565,104 @@ export function recordPinAttempt(
     lockoutSecondsRemaining: 0,
   };
 }
+
+// ==========================================
+// 8. Hashing & End-to-End Diagnostic Issuance
+// ==========================================
+
+export async function computeSha256Hex(data: string | Uint8Array): Promise<string> {
+  const bytes = typeof data === 'string' ? strToBytes(data) : data;
+  const hashBuffer = await crypto.subtle.digest('SHA-256', asBufferSource(bytes));
+  return bytesToHex(new Uint8Array(hashBuffer));
+}
+
+export async function rawPublicKeyHexToJwk(publicKeyHex: string): Promise<JsonWebKey> {
+  const rawBytes = hexToBytes(publicKeyHex);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    asBufferSource(rawBytes),
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    []
+  );
+  return await crypto.subtle.exportKey('jwk', key);
+}
+
+export async function issueDiagnosticReceiptAndRecord(params: {
+  patient: Patient;
+  issuerHospital: Hospital;
+  hospitalPrivateKeyJwk: JsonWebKey;
+  testCode: string;
+  testName: string;
+  category: TestCategory;
+  findings: string;
+  impression: string;
+  prescribingDoctor: string;
+  values?: Record<string, string | number>;
+}): Promise<{
+  receipt: TestReceipt;
+  record: EncryptedRecord;
+}> {
+  const recordId = `REC-ENC-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+  const reportedAt = new Date().toISOString();
+
+  const payload: DecryptedRecordPayload = {
+    recordId,
+    patientName: params.patient.name,
+    testCode: params.testCode,
+    testName: params.testName,
+    findings: params.findings,
+    impression: params.impression,
+    prescribingDoctor: params.prescribingDoctor,
+    reportedAt,
+    values: params.values,
+  };
+
+  // 1. Hash canonical payload for report integrity check
+  const canonicalPayload = canonicalJsonStringify(payload);
+  const reportHash = await computeSha256Hex(canonicalPayload);
+
+  // 2. Build unsigned test receipt
+  const receiptId = `REC-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+  const unsignedReceipt: Omit<TestReceipt, 'signatureHex'> = {
+    receiptId,
+    patientPublicId: params.patient.id,
+    testCode: params.testCode,
+    testName: params.testName,
+    category: params.category,
+    performedAt: reportedAt,
+    issuerHospitalId: params.issuerHospital.id,
+    issuerHospitalName: params.issuerHospital.shortName,
+    reportHash,
+    sensitive: true,
+  };
+
+  // 3. Sign receipt using hospital ECDSA P-256 key
+  const signatureHex = await signReceipt(unsignedReceipt, params.hospitalPrivateKeyJwk);
+  const receipt: TestReceipt = {
+    ...unsignedReceipt,
+    signatureHex,
+  };
+
+  // 4. Encrypt full clinical payload to patient's public ECDH key
+  const patientPublicKeyJwk = await rawPublicKeyHexToJwk(params.patient.publicKeyHex);
+  const encrypted = await encryptRecordPayload(payload, patientPublicKeyJwk);
+
+  const record: EncryptedRecord = {
+    recordId,
+    patientPublicId: params.patient.id,
+    category: params.category,
+    testCode: params.testCode,
+    testName: params.testName,
+    date: reportedAt,
+    issuerHospitalId: params.issuerHospital.id,
+    issuerHospitalName: params.issuerHospital.shortName,
+    ciphertextHex: encrypted.ciphertextHex,
+    ivHex: encrypted.ivHex,
+    ephemeralPublicKeyJwk: encrypted.ephemeralPublicKeyJwk,
+    wrappedContentKeyHex: encrypted.wrappedContentKeyHex,
+  };
+
+  return { receipt, record };
+}
+

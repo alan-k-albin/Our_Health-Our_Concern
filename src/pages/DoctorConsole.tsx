@@ -101,6 +101,8 @@ export const DoctorConsole: React.FC = () => {
   const purpose = 'Clinical indication';
 
   const sessionTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const activePatientRef = useRef<Patient | null>(null);
+  activePatientRef.current = activePatient;
 
   // 1. Initial Load & Subscriptions
   useEffect(() => {
@@ -119,8 +121,28 @@ export const DoctorConsole: React.FC = () => {
       }
     });
 
+    const unsubReceipts = storageService.subscribeToReceipts(() => {
+      if (activePatientRef.current) {
+        const updated = storageService.getReceipts(activePatientRef.current.id);
+        setReceipts(updated);
+        Promise.all(
+          updated.map(async (r) => {
+            const hospital = HOSPITAL_REGISTRY.get(r.issuerHospitalId);
+            if (hospital) {
+              const valid = await verifyReceipt(r, hospital.publicKeyJwk);
+              if (valid) return r.receiptId;
+            }
+            return null;
+          })
+        ).then((ids) => {
+          setVerifiedReceiptIds(new Set(ids.filter(Boolean) as string[]));
+        });
+      }
+    });
+
     return () => {
       unsub();
+      unsubReceipts();
       if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
     };
   }, []);
@@ -240,9 +262,13 @@ export const DoctorConsole: React.FC = () => {
       // 2. Unwrap ECDH private key
       let privateKey: CryptoKey;
       try {
+        const [ivHex, wrappedHex] = cardStore.wrappedPrivateKeyPinHex.includes(':')
+          ? cardStore.wrappedPrivateKeyPinHex.split(':')
+          : [cardStore.wrappedPrivateKeyPinHex.slice(0, 24), cardStore.wrappedPrivateKeyPinHex.slice(24)];
+
         privateKey = await unwrapPrivateKey(
-          cardStore.wrappedPrivateKeyPinHex.slice(24),
-          cardStore.wrappedPrivateKeyPinHex.slice(0, 24),
+          wrappedHex,
+          ivHex,
           wrappingKey,
           'deriveKey'
         );

@@ -101,17 +101,21 @@ rules_version = '2';
 // Fields:
 //   - id: string (required, 1-64 chars, immutable) - Unique queue ticket identifier
 //   - tokenNumber: string (required, 1-30 chars) - Department token string (e.g. 'OPD-001')
-//   - patientId: string (required, 1-64 chars, immutable) - Patient ID reference
-//   - patientName: string (required, 1-100 chars) - Patient display name
-//   - patientAge: number (required, 0-150) - Age for priority queue sorting
-//   - department: string (required, 'OPD' | 'Lab' | 'X-Ray' | 'CT' | 'MRI' | 'Pharmacy')
-//   - priorityFlag: bool (required) - Priority queue flag (senior 60+ / disabled)
+//   - patientPublicId: string (required*, 1-64 chars, immutable) - Patient public identifier (privacy-first, no names/clinical data)
+//   - patientId: string (optional fallback, 1-64 chars) - Legacy patient identifier fallback
+//   - department: string (required, 'OPD' | 'Orthopedics' | 'Cardiology' | 'Pediatrics' | 'ENT' | 'Lab' | 'X-Ray' | 'CT' | 'MRI' | 'Pharmacy')
+//   - priorityFlag: bool (required) - Priority queue flag (senior 60+ / mobility)
+//   - alertMode: string (optional Phase 2, 'audio' | 'visual') - Alert preference
 //   - status: string (required, 'waiting' | 'called' | 'in-progress' | 'completed' | 'cancelled')
 //   - createdAt: string (required, 10-40 chars, immutable) - Token creation ISO 8601 string
 //   - isPriorityServedSlot: bool (optional) - Flag for 1-in-10 served slot allocation
-//   - attendantCoToken: string (optional, 1-30 chars) - Companion token number
-//   - hearingImpaired: bool (optional) - Flag for visual-only queue alerts
-//   - estimatedWaitMinutes: number (optional, 0-1440) - Estimated wait time in minutes
+//   - attendantCoToken: string (optional, max 30 chars) - Companion token number
+//   - calledAt: string (optional, 10-40 chars) - Timestamp when token was called
+//   - completedAt: string (optional, 10-40 chars) - Timestamp when token was completed
+//   - patientName: string (optional legacy, 1-100 chars) - Legacy patient display name
+//   - patientAge: number (optional legacy, 0-150) - Legacy patient age
+//   - hearingImpaired: bool (optional legacy) - Legacy visual-only alert flag
+//   - estimatedWaitMinutes: number (optional legacy, 0-1440) - Estimated wait time in minutes
 //
 // ============================================================================
 
@@ -251,28 +255,33 @@ service cloud.firestore {
     // Realtime queue item schema validator
     function isValidQueueItem(data) {
       let requiredKeys = [
-        'id', 'tokenNumber', 'patientId', 'patientName',
-        'patientAge', 'department', 'priorityFlag', 'status', 'createdAt'
+        'id', 'tokenNumber', 'department', 'priorityFlag', 'status', 'createdAt'
       ];
       let allowedKeys = [
-        'id', 'tokenNumber', 'patientId', 'patientName',
-        'patientAge', 'department', 'priorityFlag', 'status', 'createdAt',
-        'isPriorityServedSlot', 'attendantCoToken', 'hearingImpaired', 'estimatedWaitMinutes'
+        'id', 'tokenNumber', 'patientPublicId', 'patientId',
+        'department', 'priorityFlag', 'alertMode', 'status', 'createdAt',
+        'isPriorityServedSlot', 'attendantCoToken', 'calledAt', 'completedAt',
+        'patientName', 'patientAge', 'hearingImpaired', 'estimatedWaitMinutes'
       ];
 
       return data.keys().hasAll(requiredKeys)
+        && ('patientPublicId' in data || 'patientId' in data)
         && data.keys().hasOnly(allowedKeys)
         && data.id is string && data.id.size() >= 1 && data.id.size() <= 64
         && data.tokenNumber is string && data.tokenNumber.size() >= 1 && data.tokenNumber.size() <= 30
-        && data.patientId is string && data.patientId.size() >= 1 && data.patientId.size() <= 64
-        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 100
-        && data.patientAge is number && data.patientAge >= 0 && data.patientAge <= 150
-        && data.department in ['OPD', 'Lab', 'X-Ray', 'CT', 'MRI', 'Pharmacy']
+        && (!('patientPublicId' in data) || (data.patientPublicId is string && data.patientPublicId.size() >= 1 && data.patientPublicId.size() <= 64))
+        && (!('patientId' in data) || (data.patientId is string && data.patientId.size() >= 1 && data.patientId.size() <= 64))
+        && data.department in ['OPD', 'Orthopedics', 'Cardiology', 'Pediatrics', 'ENT', 'Lab', 'X-Ray', 'CT', 'MRI', 'Pharmacy']
         && data.priorityFlag is bool
+        && (!('alertMode' in data) || data.alertMode in ['audio', 'visual'])
         && data.status in ['waiting', 'called', 'in-progress', 'completed', 'cancelled']
         && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40
         && (!('isPriorityServedSlot' in data) || data.isPriorityServedSlot is bool)
         && (!('attendantCoToken' in data) || (data.attendantCoToken is string && data.attendantCoToken.size() <= 30))
+        && (!('calledAt' in data) || (data.calledAt is string && data.calledAt.size() >= 10 && data.calledAt.size() <= 40))
+        && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() >= 10 && data.completedAt.size() <= 40))
+        && (!('patientName' in data) || (data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 100))
+        && (!('patientAge' in data) || (data.patientAge is number && data.patientAge >= 0 && data.patientAge <= 150))
         && (!('hearingImpaired' in data) || data.hearingImpaired is bool)
         && (!('estimatedWaitMinutes' in data) || (data.estimatedWaitMinutes is number && data.estimatedWaitMinutes >= 0 && data.estimatedWaitMinutes <= 1440));
     }
@@ -333,7 +342,8 @@ service cloud.firestore {
                     && request.resource.data.id == queueId;
       allow update: if isAuthenticated()
                     && isValidQueueItem(request.resource.data)
-                    && areImmutableFieldsUnchanged(['id', 'patientId', 'createdAt'])
+                    && areImmutableFieldsUnchanged(['id', 'createdAt'])
+                    && (!('patientPublicId' in resource.data) || areImmutableFieldsUnchanged(['patientPublicId']))
                     && request.resource.data.id == queueId;
       allow delete: if false;
     }

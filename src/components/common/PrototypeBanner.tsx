@@ -13,7 +13,7 @@ export const PrototypeBanner: React.FC = () => {
   };
 
   const handleReset = () => {
-    if (window.confirm('Reset demo state to default seed data (5 patients, receipts & queue)?')) {
+    if (window.confirm(t('app.resetConfirm'))) {
       storageService.resetDemoData();
       window.location.reload();
     }

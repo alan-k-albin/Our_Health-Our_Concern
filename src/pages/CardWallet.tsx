@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import QRCode from 'qrcode';
 import { 
   CreditCard, 
@@ -36,6 +37,7 @@ import { Patient, TestReceipt, DecryptedRecordPayload, QueueItem } from '../type
 import { QueueAlertBanner } from '../components/queue/QueueAlertBanner';
 
 export const CardWallet: React.FC = () => {
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [patients, setPatients] = useState<Patient[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string>('P-1005'); // Default to Ananya Sen (Hero)
@@ -437,14 +439,14 @@ export const CardWallet: React.FC = () => {
           <div className="flex items-center justify-between">
             <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-emerald-600" />
-              <span>CareReceipt Virtual Health Card</span>
+              <span>{t('card.title')}</span>
             </h2>
             <button
               onClick={() => setShowCardBack(!showCardBack)}
               className="text-xs font-semibold text-sky-600 hover:text-sky-700 flex items-center gap-1"
             >
               {showCardBack ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              <span>{showCardBack ? 'Show Front' : 'Flip to QR Back'}</span>
+              <span>{showCardBack ? t('card.showFront') : t('card.flipToBack')}</span>
             </button>
           </div>
 
@@ -489,7 +491,7 @@ export const CardWallet: React.FC = () => {
                       CareReceipt
                     </span>
                     <span className="block text-[9px] text-emerald-400 font-mono">
-                      OFFLINE VERIFIABLE
+                      {t('card.offlineVerifiableBadge')}
                     </span>
                   </div>
                 </div>
@@ -497,7 +499,7 @@ export const CardWallet: React.FC = () => {
                 {/* Cardholder Details */}
                 <div className="space-y-1">
                   <div className="text-xs uppercase tracking-widest text-emerald-300/80 font-semibold">
-                    Patient Medical Card
+                    {t('card.patientMedicalCard')}
                   </div>
                   <div className="text-xl font-bold tracking-wide text-white drop-shadow">
                     {activePatient.name}
@@ -505,9 +507,9 @@ export const CardWallet: React.FC = () => {
                   <div className="text-xs text-emerald-200/90 font-mono flex items-center gap-3">
                     <span>ID: {activePatient.id}</span>
                     <span>•</span>
-                    <span>Age: {activePatient.age}y</span>
+                    <span>{t('card.age')}: {activePatient.age}y</span>
                     <span>•</span>
-                    <span>Blood: <strong className="text-white">{activePatient.bloodGroup}</strong></span>
+                    <span>{t('card.bloodGroup')}: <strong className="text-white">{activePatient.bloodGroup}</strong></span>
                   </div>
                 </div>
 
@@ -515,12 +517,12 @@ export const CardWallet: React.FC = () => {
                 <div className="flex items-center justify-between text-[11px] pt-2 border-t border-emerald-500/20">
                   <div className="flex items-center gap-1 text-emerald-300">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>ECDH P-256 Registered</span>
+                    <span>{t('card.ecdhRegistered')}</span>
                   </div>
                   <div className="flex items-center gap-1 text-amber-300 font-semibold">
-                    {activePatient.accessibility.mobility === 'wheelchair' && '♿ Wheelchair Priority'}
-                    {activePatient.accessibility.vision === 'low-vision' && '👁 High Contrast'}
-                    {activePatient.accessibility.hearing === 'deaf' && '🧏 Visual Alert'}
+                    {activePatient.accessibility.mobility === 'wheelchair' && `♿ ${t('card.wheelchairPriority')}`}
+                    {activePatient.accessibility.vision === 'low-vision' && `👁 ${t('card.highContrast')}`}
+                    {activePatient.accessibility.hearing === 'deaf' && `🧏 ${t('card.visualAlert')}`}
                   </div>
                 </div>
               </div>
@@ -529,14 +531,14 @@ export const CardWallet: React.FC = () => {
               <div className="h-full flex items-center justify-between gap-4 relative z-10">
                 <div className="space-y-2 flex-1">
                   <div className="text-xs font-bold text-sky-300 uppercase tracking-wider">
-                    Offline Verifiable QR
+                    {t('card.offlineQrTitle')}
                   </div>
                   <p className="text-[11px] text-slate-300 leading-snug">
-                    Doctor terminals scan this QR to instantly verify signed receipts offline without internet or central database queries.
+                    {t('card.offlineQrDesc')}
                   </p>
                   <div className="text-[10px] text-slate-400 font-mono pt-1">
-                    Receipts Attached: {receipts.length} <br />
-                    Public Key: {activePatient.publicKeyHex.slice(0, 16)}...
+                    {t('card.receiptsAttached')}: {receipts.length} <br />
+                    {t('card.publicKey')}: {activePatient.publicKeyHex.slice(0, 16)}...
                   </div>
                 </div>
 

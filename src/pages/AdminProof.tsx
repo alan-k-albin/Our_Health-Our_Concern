@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { 
   ShieldCheck, 
   Eye, 
@@ -16,6 +17,7 @@ import { DUPLICATE_RULES } from '../config/duplicateRules';
 import { HOSPITALS } from '../config/hospitals';
 
 export const AdminProof: React.FC = () => {
+  const { t } = useTranslation();
   const [showRawCiphertext, setShowRawCiphertext] = useState<boolean>(true);
   const [records, setRecords] = useState<EncryptedRecord[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
@@ -88,16 +90,15 @@ export const AdminProof: React.FC = () => {
         <div className="max-w-3xl space-y-3 relative z-10">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/20 border border-violet-400/30 text-violet-300 text-xs font-semibold">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Zero-Knowledge Proof & Impact Auditor</span>
+            <span>{t('adminProof.badge')}</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
-            Proof of Zero Central Plaintext
+            {t('adminProof.title')}
           </h1>
 
           <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-            CareReceipt enforces strict client-side encryption. Hospital operators, cloud hosting providers, and database administrators
-            see <strong>ONLY high-entropy AES-GCM ciphertext</strong>. Decryption keys are held exclusively by the patient's card.
+            {t('adminProof.description')}
           </p>
         </div>
       </div>

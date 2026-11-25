@@ -20,26 +20,32 @@ This document contains the step-by-step production deployment checklist for **Ve
 4. Click **Add**.
 
 ### Step 3: Publish Firestore Security Rules
+
+You can publish the security rules either via the Firebase Web Console or via the Firebase CLI:
+
+#### Option A: Via Firebase Web Console
 1. In the left navigation, go to **Build** > **Firestore Database**.
 2. Click the **Rules** tab at the top.
-3. Replace the editor contents with the `firestore.rules` file from the repository root:
-   ```javascript
-   rules_version = '2';
-   service cloud.firestore {
-     match /databases/{database}/documents {
-       // Authenticated users (including Anonymous auth) can read/write.
-       // NOTE: Firestore rules cannot cryptographically inspect ciphertext payloads;
-       // the client-side crypto core guarantees zero plaintext leakage.
-       match /{document=**} {
-         allow read, write: if request.auth != null;
-       }
-     }
-   }
-   ```
+3. Paste the contents of `firestore.rules` from the repository root.
 4. Click **Publish**.
 
+#### Option B: Via Firebase CLI
+The repository bundles `.firebaserc` (with project ID `ourhealth-ourconcern`) and `firebase.json` so you can deploy rules directly from your terminal:
+1. Ensure Firebase CLI is installed:
+   ```bash
+   npm install -g firebase-tools
+   ```
+2. Log in with your account:
+   ```bash
+   firebase login
+   ```
+3. Deploy Firestore security rules:
+   ```bash
+   firebase deploy --only firestore:rules
+   ```
+
 > [!NOTE]
-> **Known Limitation**: These Firestore rules enforce authenticated access (`request.auth != null`). Firestore rules cannot inspect AES-GCM ciphertext integrity or verify ECDSA signatures; cryptographic integrity is guaranteed client-side before write.
+> **Zero Plaintext Responsibility Notice**: These Firestore rules enforce authenticated access (`request.auth != null`), schema integrity, and size limits. Firestore rules cannot inspect AES-GCM ciphertext integrity or verify ECDSA signatures; cryptographic integrity is guaranteed client-side before write.
 
 ---
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { 
   CreditCard, 
   Stethoscope, 
@@ -21,68 +22,69 @@ import { HOSPITALS } from '../config/hospitals';
 import { storageService } from '../services/storage';
 
 export const Home: React.FC = () => {
+  const { t } = useTranslation();
 
   const roleCards = [
     {
       to: '/kiosk',
-      title: 'Multilingual Symbol Kiosk',
-      subtitle: 'High-contrast, accessible self check-in with 1-in-10 senior priority',
+      title: t('nav.kiosk'),
+      subtitle: t('kiosk.subtitle'),
       icon: Monitor,
       color: 'from-blue-600 to-sky-600',
       badge: 'P0 Item 4',
     },
     {
       to: '/card',
-      title: 'Virtual Health Card Wallet',
-      subtitle: 'Patient mobile wallet with hospital-signed test receipts & PIN unlock',
+      title: t('card.title'),
+      subtitle: t('card.subtitle'),
       icon: CreditCard,
       color: 'from-emerald-600 to-teal-600',
       badge: 'P0 Item 2 (Hero)',
     },
     {
       to: '/doctor',
-      title: 'Doctor Consultation Console',
-      subtitle: 'Offline duplicate-receipt warning, decrypted history & Gemini AI brief',
+      title: t('doctor.title'),
+      subtitle: t('doctor.tapPrompt'),
       icon: Stethoscope,
       color: 'from-indigo-600 to-purple-600',
       badge: 'P0 Item 6 (Hero)',
     },
     {
       to: '/lab',
-      title: 'Lab Technician Portal',
-      subtitle: 'Process orders, enter results, encrypt and issue signed test receipts',
+      title: t('nav.lab'),
+      subtitle: 'Diagnostic specimen queue & result issuance',
       icon: FlaskConical,
       color: 'from-amber-600 to-orange-600',
       badge: 'P1 Item 8',
     },
     {
       to: '/radiology',
-      title: 'Radiology Imaging Desk',
-      subtitle: 'Manage X-Ray / CT / MRI queues and issue cryptographic scan receipts',
+      title: t('nav.radiology'),
+      subtitle: 'X-Ray, CT, and MRI imaging queues',
       icon: Scan,
       color: 'from-cyan-600 to-blue-700',
       badge: 'P1 Item 8',
     },
     {
       to: '/pharmacy',
-      title: 'Pharmacy & Pill Schedule',
-      subtitle: 'Dispensation & WhatsApp pictorial local-language medication schedule',
+      title: t('nav.pharmacy'),
+      subtitle: 'Prescription dispensation & pictorial schedule',
       icon: Pill,
       color: 'from-rose-600 to-pink-600',
       badge: 'P1 Item 9',
     },
     {
       to: '/admin-proof',
-      title: 'Zero-Knowledge & Impact Proofs',
-      subtitle: 'Raw ciphertext auditor proving zero central diagnosis leak & ₹ saved',
+      title: t('adminProof.badge'),
+      subtitle: t('adminProof.description'),
       icon: LockKeyhole,
       color: 'from-violet-600 to-indigo-800',
       badge: 'P0 Item 3',
     },
     {
       to: '/map',
-      title: 'Hospital Floor Accessibility Map',
-      subtitle: 'Dijkstra step-free route routing for wheelchairs & barrier score',
+      title: t('nav.map'),
+      subtitle: t('kiosk.stepFreeRouteLabel'),
       icon: MapPin,
       color: 'from-teal-600 to-emerald-700',
       badge: 'P2 Item 13',
@@ -98,21 +100,18 @@ export const Home: React.FC = () => {
         <div className="max-w-3xl space-y-4 relative z-10">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-semibold">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>TiE Global Summit | BUILD 2036 Hackathon</span>
+            <span>{t('home.badge')}</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-            Stop Duplicate Medical Tests <br />
+            {t('home.headlinePart1')} <br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-emerald-400">
-              Without Centralizing Patient Records.
+              {t('home.headlinePart2')}
             </span>
           </h1>
 
           <p className="text-slate-300 text-base sm:text-lg leading-relaxed">
-            By 2036, India's 60+ population will reach <strong className="text-white font-semibold">22.7 crore</strong>.
-            Patients frequently repeat expensive, ionizing diagnostic tests (MRI, CT, HbA1c) simply because hospital IT systems don't talk.
-            <strong> CareReceipt</strong> issues tiny, hospital-signed cryptographic receipts carried on the patient's card.
-            The doctor's terminal verifies them offline and warns of duplicate orders without decrypting medical records.
+            {t('home.heroDesc')}
           </p>
 
           {/* Quick Demo CTA */}
@@ -121,21 +120,21 @@ export const Home: React.FC = () => {
               to="/doctor"
               className="px-6 py-3 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold rounded-xl shadow-lg shadow-sky-500/20 transition flex items-center gap-2"
             >
-              <span>Try Doctor Flow (Hero Moment)</span>
+              <span>{t('home.tryDoctorFlow')}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
               to="/card"
               className="px-6 py-3 bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-white font-semibold rounded-xl transition flex items-center gap-2"
             >
-              <span>View Virtual Health Card</span>
+              <span>{t('home.viewCard')}</span>
               <CreditCard className="w-4 h-4" />
             </Link>
             <Link
               to="/admin-proof"
               className="px-6 py-3 bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-white font-semibold rounded-xl transition flex items-center gap-2"
             >
-              <span>Verify Privacy Proofs</span>
+              <span>{t('home.verifyProofs')}</span>
               <LockKeyhole className="w-4 h-4" />
             </Link>
           </div>
@@ -146,34 +145,34 @@ export const Home: React.FC = () => {
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
         <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
           <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-          <span>90-Second Demo Script (Hero Walkthrough)</span>
+          <span>{t('home.demoTourTitle')}</span>
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-sm">
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-            <div className="font-bold text-sky-700">1. Kiosk / Tap Card</div>
+            <div className="font-bold text-sky-700">{t('home.step1Title')}</div>
             <p className="text-slate-600 text-xs">
-              Select Ananya Sen (P-1005) or Kalyani Amma (wheelchair) at Kiosk. Token generated with accessibility profile.
+              {t('home.step1Desc')}
             </p>
           </div>
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-            <div className="font-bold text-indigo-700">2. Order Diagnostic Scan</div>
+            <div className="font-bold text-indigo-700">{t('home.step2Title')}</div>
             <p className="text-slate-600 text-xs">
-              Doctor console verifies signed receipts offline from other hospitals (Apex Diagnostics, Taluk Hospital).
+              {t('home.step2Desc')}
             </p>
           </div>
           <div className="p-4 bg-amber-50 rounded-xl border border-amber-200 space-y-1">
             <div className="font-bold text-amber-800 flex items-center gap-1">
               <ShieldAlert className="w-3.5 h-3.5" />
-              <span>3. Duplicate Warning</span>
+              <span>{t('home.step3Title')}</span>
             </div>
             <p className="text-amber-900 text-xs">
-              Doctor orders Brain MRI: system WARNS that Apex Diagnostics issued an MRI Brain 12 days ago! Prevents repeated ₹4,500 test.
+              {t('home.step3Desc')}
             </p>
           </div>
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-            <div className="font-bold text-purple-700">4. PIN Unlock & AI Brief</div>
+            <div className="font-bold text-purple-700">{t('home.step4Title')}</div>
             <p className="text-slate-600 text-xs">
-              Patient enters PIN, decrypts local record, and serverless Gemini AI brief summarizes conditions safely.
+              {t('home.step4Desc')}
             </p>
           </div>
         </div>
@@ -181,7 +180,7 @@ export const Home: React.FC = () => {
 
       {/* Role Navigation Cards */}
       <div className="space-y-4">
-        <h2 className="text-xl font-bold text-slate-900">Explore Prototype Portals</h2>
+        <h2 className="text-xl font-bold text-slate-900">{t('home.portalsTitle')}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {roleCards.map((card) => {
             const Icon = card.icon;
@@ -208,7 +207,7 @@ export const Home: React.FC = () => {
                   </p>
                 </div>
                 <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-end text-xs font-semibold text-sky-600 group-hover:translate-x-1 transition">
-                  <span>Open Portal &rarr;</span>
+                  <span>{t('home.openPortal')} &rarr;</span>
                 </div>
               </Link>
             );
@@ -223,7 +222,7 @@ export const Home: React.FC = () => {
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-slate-900 flex items-center gap-2">
               <Users className="w-5 h-5 text-sky-600" />
-              <span>5 Seeded Synthetic Patients (SPEC Section 5)</span>
+              <span>{t('home.seededPatientsTitle')}</span>
             </h3>
             <span className="text-xs bg-sky-50 text-sky-700 px-2 py-0.5 rounded font-medium">
               Demo Personas
@@ -242,17 +241,17 @@ export const Home: React.FC = () => {
                     <span className="text-[11px] text-slate-500 font-normal">({p.id}, {p.age}y, {p.gender})</span>
                     {p.accessibility.mobility === 'wheelchair' && (
                       <span className="bg-amber-100 text-amber-800 text-[10px] px-1.5 py-0.2 rounded font-semibold">
-                        Wheelchair
+                        {t('card.wheelchairPriority')}
                       </span>
                     )}
                     {p.accessibility.vision === 'low-vision' && (
                       <span className="bg-blue-100 text-blue-800 text-[10px] px-1.5 py-0.2 rounded font-semibold">
-                        Low Vision
+                        {t('card.highContrast')}
                       </span>
                     )}
                     {p.accessibility.hearing === 'deaf' && (
                       <span className="bg-purple-100 text-purple-800 text-[10px] px-1.5 py-0.2 rounded font-semibold">
-                        Deaf
+                        {t('card.visualAlert')}
                       </span>
                     )}
                   </div>
@@ -267,7 +266,7 @@ export const Home: React.FC = () => {
                   to={`/card?patientId=${p.id}`}
                   className="px-2.5 py-1 bg-white hover:bg-sky-50 text-sky-700 border border-slate-200 rounded-lg text-xs font-semibold shrink-0"
                 >
-                  View Card
+                  {t('home.viewCard')}
                 </Link>
               </div>
             ))}
@@ -279,7 +278,7 @@ export const Home: React.FC = () => {
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-slate-900 flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-emerald-600" />
-              <span>3 Issuing Hospitals with Bundled Public Keys</span>
+              <span>{t('home.bundledHospitalsTitle')}</span>
             </h3>
             <span className="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-medium">
               Offline Verification
@@ -300,12 +299,13 @@ export const Home: React.FC = () => {
                     </span>
                   </div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
-                    ID: <code>{h.id}</code> | {h.location}
+                    ID: {h.id} • Key: {h.publicKeyJwk.crv} (ECDSA P-256)
                   </div>
                 </div>
 
-                <div className="text-[11px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-1 rounded border border-emerald-200 shrink-0">
-                  ECDSA P-256 Key
+                <div className="flex items-center gap-1.5 text-emerald-700 font-semibold text-xs shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Public Key Bundled</span>
                 </div>
               </div>
             ))}

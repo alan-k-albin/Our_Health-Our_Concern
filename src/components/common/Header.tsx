@@ -43,7 +43,7 @@ export const Header: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-slate-400 hidden sm:block">
-              Verifiable Test Receipts & Privacy-First Flow
+              {t('app.headerSubtitle')}
             </p>
           </div>
         </NavLink>

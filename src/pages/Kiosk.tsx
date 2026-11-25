@@ -559,9 +559,7 @@ export const Kiosk: React.FC = () => {
               highContrast ? 'border-yellow-400 bg-neutral-900 text-yellow-300' : 'border-blue-200 bg-blue-50 text-blue-900'
             }`}>
               <Accessibility className="w-5 h-5 shrink-0" />
-              <span>
-                <strong>Privacy Guarantee:</strong> The self-service kiosk NEVER asks for your PIN or decrypts your clinical records. It reads only your public ID and accessibility preferences.
-              </span>
+              <span>{t('kiosk.privacyNotice')}</span>
             </div>
 
             <p className="text-xs md:text-sm font-semibold opacity-80">

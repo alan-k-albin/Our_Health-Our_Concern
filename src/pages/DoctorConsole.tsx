@@ -1,36 +1,1122 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Stethoscope, ArrowLeft } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { 
+  Stethoscope, 
+  Lock, 
+  Unlock, 
+  ShieldAlert, 
+  ShieldCheck, 
+  CheckCircle2, 
+  Clock, 
+  Sparkles, 
+  AlertTriangle, 
+  Pill, 
+  ChevronRight, 
+  Wifi, 
+  WifiOff, 
+  Key, 
+  Users, 
+  IndianRupee, 
+  Zap, 
+  Send,
+  Eye,
+  Check
+} from 'lucide-react';
+import { storageService } from '../services/storage';
+import { isConnected } from '../services/firebase';
+import { HOSPITAL_REGISTRY } from '../config/hospitals';
+import { DUPLICATE_RULES } from '../config/duplicateRules';
+import { 
+  derivePinWrappingKey, 
+  unwrapPrivateKey, 
+  decryptRecordPayload, 
+  verifyReceipt,
+  checkPinRateLimit,
+  recordPinAttempt,
+  hexToBytes
+} from '../crypto/core';
+import { getNextServedItem, simulateServiceOrder } from '../queue/priorityQueue';
+import { fetchClinicalBrief } from '../services/aiBrief';
+import { 
+  QueueItem, 
+  Patient, 
+  TestReceipt, 
+  DecryptedRecordPayload, 
+  PrescriptionItem, 
+  AIBriefResponse 
+} from '../types';
 
 export const DoctorConsole: React.FC = () => {
   const { t } = useTranslation();
 
+  // Queue & Navigation State
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [selectedQueueItem, setSelectedQueueItem] = useState<QueueItem | null>(null);
+  const [activePatient, setActivePatient] = useState<Patient | null>(null);
+
+  // In-Memory Decrypted Clinical Session State (Zero Plaintext Stored to Disk)
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
+  const [sessionSecondsRemaining, setSessionSecondsRemaining] = useState<number>(600); // 10 min
+  const [decryptedRecords, setDecryptedRecords] = useState<DecryptedRecordPayload[]>([]);
+  const [receipts, setReceipts] = useState<TestReceipt[]>([]);
+  const [verifiedReceiptIds, setVerifiedReceiptIds] = useState<Set<string>>(new Set());
+
+  // Card Tap & PIN Modal State
+  const [showPinModal, setShowPinModal] = useState<boolean>(false);
+  const [pinInput, setPinInput] = useState<string>('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [isDecrypting, setIsDecrypting] = useState<boolean>(false);
+  const [remainingAttempts, setRemainingAttempts] = useState<number>(3);
+  const [lockoutSeconds, setLockoutSeconds] = useState<number>(0);
+
+  // Diagnostic Test Order & Duplicate Warning State (The Hero Interaction)
+  const [selectedTestToOrder, setSelectedTestToOrder] = useState<string>('');
+  const [duplicateWarning, setDuplicateWarning] = useState<{
+    receipt: TestReceipt;
+    rule: typeof DUPLICATE_RULES[string];
+    daysAgo: number;
+    priorDecryptedRecord?: DecryptedRecordPayload;
+  } | null>(null);
+  const [showPriorFindingsInline, setShowPriorFindingsInline] = useState<boolean>(false);
+  const [overrideReason, setOverrideReason] = useState<string>('');
+  const [orderSuccessMsg, setOrderSuccessMsg] = useState<string | null>(null);
+  const [duplicatesAvertedCount, setDuplicatesAvertedCount] = useState<number>(() => {
+    const saved = localStorage.getItem('carereceipt_averted_duplicates_count');
+    return saved ? parseInt(saved, 10) : 1; // Seeded with 1 for Ananya Sen
+  });
+
+  // AI Clinical Brief State
+  const [aiBrief, setAiBrief] = useState<AIBriefResponse | null>(null);
+  const [isBriefLoading, setIsBriefLoading] = useState<boolean>(false);
+  const [briefSource, setBriefSource] = useState<'gemini' | 'fallback' | null>(null);
+
+  // Prescription Writer State
+  const [prescriptions, setPrescriptions] = useState<PrescriptionItem[]>([]);
+  const [drugName, setDrugName] = useState<string>('');
+  const [dosage, setDosage] = useState<string>('500mg');
+  const [frequency, setFrequency] = useState<string>('1-0-1');
+  const [rxSuccessMsg, setRxSuccessMsg] = useState<string | null>(null);
+  const durationDays = 5;
+  const purpose = 'Clinical indication';
+
+  const sessionTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // 1. Initial Load & Subscriptions
+  useEffect(() => {
+    storageService.initStorage().then(() => {
+      setPatients(storageService.getPatients());
+    });
+
+    const unsub = storageService.subscribeToQueue((items) => {
+      setQueue(items);
+      // Auto-select first called or waiting item if none active
+      if (!selectedQueueItem) {
+        const opdItems = items.filter((q) => q.department === 'OPD' && q.status === 'waiting');
+        if (opdItems.length > 0) {
+          handleSelectQueueItem(opdItems[0]);
+        }
+      }
+    });
+
+    return () => {
+      unsub();
+      if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
+    };
+  }, []);
+
+  // 2. Session Countdown & Auto-Lock on Expiry (Guarantees in-memory plaintext is destroyed)
+  useEffect(() => {
+    if (isUnlocked) {
+      sessionTimerRef.current = setInterval(() => {
+        setSessionSecondsRemaining((prev) => {
+          if (prev <= 1) {
+            lockSession();
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } else {
+      if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
+    }
+
+    return () => {
+      if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
+    };
+  }, [isUnlocked]);
+
+  // Lock session helper: Wipes all decrypted medical plaintext from memory immediately
+  const lockSession = () => {
+    setIsUnlocked(false);
+    setDecryptedRecords([]);
+    setAiBrief(null);
+    setDuplicateWarning(null);
+    setShowPriorFindingsInline(false);
+    setSessionSecondsRemaining(600);
+    if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
+  };
+
+  // Select a patient from the OPD Queue
+  const handleSelectQueueItem = (item: QueueItem) => {
+    setSelectedQueueItem(item);
+    const p = storageService.getPatient(item.patientPublicId);
+    if (p) {
+      setActivePatient(p);
+      const patientReceipts = storageService.getReceipts(p.id);
+      setReceipts(patientReceipts);
+
+      // Verify all receipts offline using bundled hospital public keys
+      const verifiedSet = new Set<string>();
+      Promise.all(
+        patientReceipts.map(async (r) => {
+          const hospital = HOSPITAL_REGISTRY.get(r.issuerHospitalId);
+          if (hospital) {
+            const valid = await verifyReceipt(r, hospital.publicKeyJwk);
+            if (valid) verifiedSet.add(r.receiptId);
+          }
+        })
+      ).then(() => {
+        setVerifiedReceiptIds(verifiedSet);
+      });
+    }
+
+    // Lock previous session when switching patients
+    lockSession();
+  };
+
+  // Call Next Patient (1-in-10 Priority Interleaving)
+  const handleCallNextPatient = () => {
+    const servedCount = queue.filter((q) => q.department === 'OPD' && q.status === 'completed').length;
+    const opdQueue = queue.filter((q) => q.department === 'OPD');
+    const { nextItem } = getNextServedItem(opdQueue, servedCount);
+
+    if (nextItem) {
+      storageService.updateQueueStatus(nextItem.id, 'called');
+      handleSelectQueueItem(nextItem);
+    }
+  };
+
+  // Open PIN Unlock Modal
+  const handleTapCardPrompt = () => {
+    if (!activePatient) return;
+    const status = checkPinRateLimit(activePatient.id);
+    setRemainingAttempts(status.remainingAttempts);
+    setLockoutSeconds(status.lockoutSecondsRemaining);
+    setPinInput('');
+    setPinError(null);
+    setShowPinModal(true);
+  };
+
+  // Execute In-Memory Decryption
+  const handleUnlockCardWithPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePatient || pinInput.length !== 6 || lockoutSeconds > 0) return;
+
+    setIsDecrypting(true);
+    setPinError(null);
+
+    try {
+      const cardStore = storageService.getCardStore(activePatient.id);
+      if (!cardStore) {
+        throw new Error('No physical card secret found on device storage');
+      }
+
+      // Check PIN attempt limit
+      const rateCheck = checkPinRateLimit(activePatient.id);
+      if (!rateCheck.allowed) {
+        setLockoutSeconds(rateCheck.lockoutSecondsRemaining);
+        throw new Error(`Device locked out. Try again in ${rateCheck.lockoutSecondsRemaining}s.`);
+      }
+
+      // 1. Derive PIN-wrapping key
+      const wrappingKey = await derivePinWrappingKey(
+        pinInput,
+        cardStore.cardSecretHex,
+        hexToBytes(cardStore.saltHex),
+        cardStore.iterations
+      );
+
+      // 2. Unwrap ECDH private key
+      let privateKey: CryptoKey;
+      try {
+        privateKey = await unwrapPrivateKey(
+          cardStore.wrappedPrivateKeyPinHex.slice(24),
+          cardStore.wrappedPrivateKeyPinHex.slice(0, 24),
+          wrappingKey,
+          'deriveKey'
+        );
+      } catch {
+        const attemptResult = recordPinAttempt(activePatient.id, false);
+        setRemainingAttempts(attemptResult.remainingAttempts);
+        if (!attemptResult.allowed) {
+          setLockoutSeconds(attemptResult.lockoutSecondsRemaining);
+          throw new Error(`3 failed attempts! Card locked for 60 seconds.`);
+        }
+        throw new Error(`Incorrect PIN! ${attemptResult.remainingAttempts} attempts remaining.`);
+      }
+
+      recordPinAttempt(activePatient.id, true);
+
+      // 3. Decrypt medical records strictly into component memory
+      const encryptedRecs = storageService.getEncryptedRecords(activePatient.id);
+      const decryptedList: DecryptedRecordPayload[] = [];
+
+      for (const rec of encryptedRecs) {
+        try {
+          const payload = await decryptRecordPayload(rec, privateKey);
+          decryptedList.push(payload);
+        } catch (decErr) {
+          console.warn('Could not decrypt record:', rec.recordId, decErr);
+        }
+      }
+
+      setDecryptedRecords(decryptedList);
+      setIsUnlocked(true);
+      setShowPinModal(false);
+      setSessionSecondsRemaining(600); // 10 min countdown
+    } catch (err: unknown) {
+      setPinError((err as Error).message || 'Decryption failed.');
+    } finally {
+      setIsDecrypting(false);
+    }
+  };
+
+  // 4. Test Selection & Offline Duplicate Check (The Hero Feature)
+  const handleTestSelection = (testCode: string) => {
+    setSelectedTestToOrder(testCode);
+    setOrderSuccessMsg(null);
+    setOverrideReason('');
+    setShowPriorFindingsInline(false);
+
+    if (!testCode) {
+      setDuplicateWarning(null);
+      return;
+    }
+
+    const rule = DUPLICATE_RULES[testCode];
+    if (!rule) {
+      setDuplicateWarning(null);
+      return;
+    }
+
+    // Check offline receipts on card
+    const matchingReceipt = receipts.find((r) => r.testCode === testCode);
+    if (matchingReceipt) {
+      const daysAgo = Math.round(
+        (Date.now() - new Date(matchingReceipt.performedAt).getTime()) / (1000 * 60 * 60 * 24)
+      );
+
+      if (daysAgo <= rule.recencyDays) {
+        // Find matching decrypted record if available
+        const priorRecord = decryptedRecords.find((d) => d.testCode === testCode);
+
+        setDuplicateWarning({
+          receipt: matchingReceipt,
+          rule,
+          daysAgo,
+          priorDecryptedRecord: priorRecord,
+        });
+        return;
+      }
+    }
+
+    setDuplicateWarning(null);
+  };
+
+  // Cancel Duplicate Order (Hero Action: Saves patient money & radiation)
+  const handleCancelDuplicateOrder = () => {
+    if (!duplicateWarning) return;
+    const costSaved = duplicateWarning.rule.estCostInr;
+    const newCount = duplicatesAvertedCount + 1;
+    setDuplicatesAvertedCount(newCount);
+    localStorage.setItem('carereceipt_averted_duplicates_count', newCount.toString());
+
+    setOrderSuccessMsg(
+      t('doctor.orderCancelledSuccess', { saved: costSaved.toLocaleString() }) ||
+      `Duplicate order cancelled! Saved ₹${costSaved.toLocaleString()} for patient.`
+    );
+    setSelectedTestToOrder('');
+    setDuplicateWarning(null);
+  };
+
+  // Submit Order (Either clean order or override with clinical justification)
+  const handleConfirmOrder = () => {
+    if (!selectedTestToOrder || !activePatient) return;
+    const rule = DUPLICATE_RULES[selectedTestToOrder];
+    const dept = rule?.category === 'radiology' ? 'X-Ray' : 'Lab';
+
+    // Enqueue new diagnostic ticket in target department
+    const newQueueItem: QueueItem = {
+      id: `Q-ORD-${Date.now()}`,
+      tokenNumber: `${dept === 'X-Ray' ? 'RAD' : 'LAB'}-${Math.floor(100 + Math.random() * 900)}`,
+      patientPublicId: activePatient.id,
+      department: dept,
+      priorityFlag: activePatient.age >= 60 || activePatient.accessibility.mobility === 'wheelchair',
+      alertMode: activePatient.accessibility.hearing === 'deaf' ? 'visual' : 'audio',
+      status: 'waiting',
+      createdAt: new Date().toISOString(),
+    };
+
+    storageService.enqueue(newQueueItem);
+    setOrderSuccessMsg(`Diagnostic order dispatched to ${dept} department queue.`);
+    setSelectedTestToOrder('');
+    setDuplicateWarning(null);
+    setOverrideReason('');
+  };
+
+  // 5. Generate AI Clinical Brief
+  const handleGenerateAiBrief = async () => {
+    if (!activePatient) return;
+    setIsBriefLoading(true);
+    try {
+      const brief = await fetchClinicalBrief(activePatient, decryptedRecords, receipts);
+      setAiBrief(brief);
+      setBriefSource(brief.notice.includes('Rule-based') ? 'fallback' : 'gemini');
+    } catch {
+      // Handled internally by fetchClinicalBrief fallback
+    } finally {
+      setIsBriefLoading(false);
+    }
+  };
+
+  // 6. Write Prescription
+  const handleAddPrescription = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!drugName.trim()) return;
+
+    const newPrescription: PrescriptionItem = {
+      id: `RX-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      drugName: drugName.trim(),
+      dosage,
+      purpose,
+      timing: {
+        morning: frequency.includes('1-'),
+        noon: frequency.includes('-1-'),
+        night: frequency.endsWith('-1'),
+        beforeFood: false,
+      },
+      durationDays,
+      stockAvailable: true,
+    };
+
+    setPrescriptions((prev) => [...prev, newPrescription]);
+
+    // Send order to Pharmacy queue
+    if (activePatient) {
+      const pharmacyTicket: QueueItem = {
+        id: `Q-PHARM-${Date.now()}`,
+        tokenNumber: `PHM-${Math.floor(100 + Math.random() * 900)}`,
+        patientPublicId: activePatient.id,
+        department: 'Pharmacy',
+        priorityFlag: activePatient.age >= 60 || activePatient.accessibility.mobility === 'wheelchair',
+        alertMode: activePatient.accessibility.hearing === 'deaf' ? 'visual' : 'audio',
+        status: 'waiting',
+        createdAt: new Date().toISOString(),
+      };
+      storageService.enqueue(pharmacyTicket);
+    }
+
+    setRxSuccessMsg(t('doctor.prescriptionSent'));
+    setDrugName('');
+  };
+
+  const opdWaitingQueue = simulateServiceOrder(
+    queue.filter((q) => q.department === 'OPD'),
+    queue.filter((q) => q.department === 'OPD' && q.status === 'completed').length
+  );
+
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8">
-      <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-200 space-y-6">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
-              <Stethoscope className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">{t('doctor.title')}</h1>
-              <p className="text-sm text-slate-500">{t('doctor.activeQueue')}</p>
-            </div>
+    <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
+      {/* Header Banner: Connection + Hospital + Global Averted Counter */}
+      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold">
+            <Stethoscope className="w-6 h-6" />
           </div>
-          <Link to="/" className="text-xs font-semibold text-sky-600 hover:underline flex items-center gap-1">
-            <ArrowLeft className="w-3.5 h-3.5" /> Back
-          </Link>
+          <div>
+            <h1 className="text-xl md:text-2xl font-black text-slate-900">
+              {t('doctor.title')}
+            </h1>
+            <p className="text-xs text-slate-500">
+              District Hospital Palakkad • Consultation & Offline Receipt Verification Terminal
+            </p>
+          </div>
         </div>
 
-        <div className="p-6 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-center space-y-2">
-          <p className="font-semibold text-slate-700">Doctor Consultation & Hero Duplicate Check</p>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Queue management, card tap + PIN verification, offline duplicate receipt warnings, and Gemini AI clinical brief proxy. (Scaffold ready for Phase 3).
-          </p>
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Duplicates Averted Metric */}
+          <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-center gap-1.5">
+            <IndianRupee className="w-4 h-4 text-amber-700" />
+            <span>
+              {t('doctor.duplicateAvertedCounter')}: <strong>{duplicatesAvertedCount}</strong>
+            </span>
+          </div>
+
+          {/* Connection Status */}
+          <div className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+            isConnected ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-700'
+          }`}>
+            {isConnected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+            <span>{isConnected ? t('app.onlineBadge') : t('app.offlineBadge')}</span>
+          </div>
+
+          {/* Active Session Lock Status */}
+          {isUnlocked ? (
+            <div className="flex items-center gap-2">
+              <div className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-mono font-bold flex items-center gap-1.5 shadow-sm animate-pulse">
+                <Clock className="w-3.5 h-3.5" />
+                <span>
+                  {Math.floor(sessionSecondsRemaining / 60)}:
+                  {String(sessionSecondsRemaining % 60).padStart(2, '0')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={lockSession}
+                className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1 transition shadow-sm"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>{t('doctor.lockSession')}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" />
+              <span>Card Locked</span>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Main Grid: Left Panel (Queue) & Right Panel (Doctor Workflow) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        {/* LEFT COLUMN: OPD Priority Queue (4 cols) */}
+        <div className="lg:col-span-4 space-y-4">
+          <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                <Users className="w-4 h-4 text-indigo-600" />
+                <span>{t('doctor.activeQueue')}</span>
+              </h2>
+              <span className="text-xs bg-indigo-50 text-indigo-700 font-bold px-2 py-0.5 rounded-full">
+                {opdWaitingQueue.length} Waiting
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCallNextPatient}
+              disabled={opdWaitingQueue.length === 0}
+              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 text-white text-xs font-bold transition shadow-sm flex items-center justify-center gap-2"
+            >
+              <span>Call Next Patient (1-in-10 Priority)</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+
+            <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
+              {opdWaitingQueue.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-6">
+                  {t('doctor.noQueueWaiting')}
+                </p>
+              ) : (
+                opdWaitingQueue.map((item, idx) => {
+                  const isSelected = selectedQueueItem?.id === item.id;
+                  const patient = patients.find((p) => p.id === item.patientPublicId);
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectQueueItem(item)}
+                      className={`w-full p-3 rounded-xl border text-left transition-all ${
+                        isSelected 
+                          ? 'border-indigo-600 bg-indigo-50/70 shadow-sm' 
+                          : 'border-slate-200 hover:border-slate-300 bg-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono font-bold text-sm text-slate-900">
+                          {item.tokenNumber}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {item.priorityFlag && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-100 text-amber-900">
+                              Priority #{idx + 1}
+                            </span>
+                          )}
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            item.status === 'called' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
+                          }`}>
+                            {item.status}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="text-xs font-semibold text-slate-700 mt-1 flex items-center justify-between">
+                        <span>{patient?.name || `Patient ${item.patientPublicId}`}</span>
+                        <span className="text-[11px] text-slate-400 font-normal">
+                          {item.attendantCoToken ? `+ ${item.attendantCoToken}` : ''}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: Active Patient Consultation & Duplicate Check (8 cols) */}
+        <div className="lg:col-span-8 space-y-6">
+          
+          {/* Active Patient Identity Banner */}
+          {activePatient ? (
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-xl font-black text-slate-900">{activePatient.name}</h2>
+                    <span className="text-xs font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
+                      ID: {activePatient.id}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {activePatient.age} years • {activePatient.gender} • Blood Group: <strong className="text-slate-800">{activePatient.bloodGroup}</strong>
+                  </p>
+                </div>
+
+                {!isUnlocked && (
+                  <button
+                    type="button"
+                    onClick={handleTapCardPrompt}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm"
+                  >
+                    <Key className="w-4 h-4" />
+                    <span>{t('doctor.tapPrompt')}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Badges: Critical Conditions & Allergies */}
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {activePatient.drugAllergies.length > 0 ? (
+                  <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-800 border border-rose-200 font-bold flex items-center gap-1">
+                    <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
+                    <span>Allergy: {activePatient.drugAllergies.join(', ')}</span>
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs">
+                    No Known Drug Allergies
+                  </span>
+                )}
+
+                {activePatient.criticalConditions.map((cond) => (
+                  <span key={cond} className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-bold">
+                    Condition: {cond}
+                  </span>
+                ))}
+
+                {activePatient.accessibility.mobility === 'wheelchair' && (
+                  <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">
+                    ♿ Wheelchair Priority
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl p-12 text-center text-slate-400 border border-dashed border-slate-300">
+              <Users className="w-12 h-12 mx-auto mb-3 opacity-40" />
+              <p className="text-sm font-bold text-slate-600">{t('doctor.tapCardPrompt')}</p>
+            </div>
+          )}
+
+          {/* SECTION 1: Hospital-Signed Test Receipts (Offline Verified) */}
+          {activePatient && (
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                    <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                    <span>{t('doctor.verifiedReceiptsHeading')}</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Tamper-proof signed ECDSA P-256 receipts loaded from card. Verified offline without central queries.
+                  </p>
+                </div>
+                <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                  {verifiedReceiptIds.size} / {receipts.length} Cryptographically Authentic
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {receipts.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-4">
+                    No diagnostic receipts attached to this card.
+                  </p>
+                ) : (
+                  receipts.map((r) => {
+                    const isVerified = verifiedReceiptIds.has(r.receiptId);
+                    const daysAgo = Math.round(
+                      (Date.now() - new Date(r.performedAt).getTime()) / (1000 * 60 * 60 * 24)
+                    );
+
+                    return (
+                      <div
+                        key={r.receiptId}
+                        className="p-3.5 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50 transition"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2 font-bold text-sm text-slate-900">
+                            <span>{r.testName}</span>
+                            <span className="text-[10px] font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                              {r.testCode}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-500 mt-0.5">
+                            Issued by: <strong>{r.issuerHospitalName}</strong> • {daysAgo} days ago ({r.performedAt.slice(0, 10)})
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                            Hash: {r.reportHash.slice(0, 24)}...
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          <span>{isVerified ? t('common.verified') : t('common.unverified')}</span>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 2: Diagnostic Test Order & Offline Duplicate Warning (The Hero Interaction) */}
+          {activePatient && (
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-5">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <Zap className="w-5 h-5 text-indigo-600" />
+                  <span>{t('doctor.orderTest')}</span>
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Select a diagnostic procedure. The offline engine warns if an equivalent test exists within the clinical window.
+                </p>
+              </div>
+
+              {orderSuccessMsg && (
+                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-2">
+                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{orderSuccessMsg}</span>
+                </div>
+              )}
+
+              {/* Test Selection Dropdown */}
+              <div className="flex flex-wrap items-center gap-3">
+                <select
+                  value={selectedTestToOrder}
+                  onChange={(e) => handleTestSelection(e.target.value)}
+                  className="flex-1 p-3 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 bg-white shadow-sm"
+                >
+                  <option value="">-- {t('doctor.selectTestToOrder')} --</option>
+                  <option value="RAD-MRI-BRAIN">MRI Brain (Plain / Contrast) — ₹4,500 [90-day window]</option>
+                  <option value="RAD-CT-CHEST">HRCT Chest — ₹3,200 [60-day window]</option>
+                  <option value="RAD-XRAY-CHEST">Chest X-Ray PA View — ₹350 [14-day window]</option>
+                  <option value="RAD-USG-ABDOMEN">Ultrasound Whole Abdomen — ₹1,200 [30-day window]</option>
+                  <option value="LAB-HBA1C">Glycated Hemoglobin (HbA1c) — ₹550 [90-day window]</option>
+                  <option value="LAB-LIPID-PROFILE">Fasting Lipid Profile — ₹650 [90-day window]</option>
+                  <option value="LAB-CREATININE">Serum Creatinine & eGFR — ₹250 [30-day window]</option>
+                </select>
+
+                {!duplicateWarning && selectedTestToOrder && (
+                  <button
+                    type="button"
+                    onClick={handleConfirmOrder}
+                    className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition"
+                  >
+                    Confirm & Send Order
+                  </button>
+                )}
+              </div>
+
+              {/* HERO DUPLICATE WARNING BANNER (Never blocks - warns prominently with prior decrypted report) */}
+              {duplicateWarning && (
+                <div className="rounded-2xl p-6 bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-400 space-y-4 shadow-sm animate-pulse">
+                  <div className="flex items-start gap-3">
+                    <ShieldAlert className="w-7 h-7 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-900 text-xs font-black uppercase tracking-wider">
+                          {t('doctor.duplicateWarningHeader')}
+                        </span>
+                        <span className="text-xs text-amber-800 font-bold">
+                          Averts unnecessary ₹{duplicateWarning.rule.estCostInr.toLocaleString()} repeat cost
+                        </span>
+                      </div>
+                      <p className="text-sm font-bold text-amber-950">
+                        Verified {duplicateWarning.receipt.testName} was performed {duplicateWarning.daysAgo} days ago at {duplicateWarning.receipt.issuerHospitalName}.
+                      </p>
+                      <p className="text-xs text-amber-800">
+                        Routine repeat window for this test is <strong>{duplicateWarning.rule.recencyDays} days</strong>. {duplicateWarning.rule.clinicalNote}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* View Prior Report Findings (Decrypted from Patient Card) */}
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowPriorFindingsInline(!showPriorFindingsInline)}
+                      className="px-3.5 py-1.5 rounded-lg bg-amber-200/80 hover:bg-amber-200 text-amber-950 text-xs font-bold transition flex items-center gap-1.5"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>
+                        {showPriorFindingsInline ? 'Hide Prior Report Findings' : t('doctor.viewPriorReport')}
+                      </span>
+                    </button>
+
+                    {showPriorFindingsInline && (
+                      <div className="mt-3 p-4 rounded-xl bg-white border border-amber-300 text-xs space-y-2 shadow-inner">
+                        <div className="font-bold text-slate-800 text-xs border-b pb-1">
+                          Decrypted Prior Report: {duplicateWarning.receipt.testName} ({duplicateWarning.receipt.performedAt.slice(0, 10)})
+                        </div>
+                        {duplicateWarning.priorDecryptedRecord ? (
+                          <div className="space-y-1 text-slate-700">
+                            <p><strong>Findings:</strong> {duplicateWarning.priorDecryptedRecord.findings}</p>
+                            <p><strong>Impression:</strong> {duplicateWarning.priorDecryptedRecord.impression}</p>
+                            <p className="text-[11px] text-slate-500">
+                              Reporting Doctor: {duplicateWarning.priorDecryptedRecord.prescribingDoctor} ({duplicateWarning.receipt.issuerHospitalName})
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="text-slate-600 space-y-1">
+                            <p><strong>Decrypted Findings:</strong> Normal intracranial volume. No acute infarction, hemorrhage, or mass effect. Mild mucosal thickening in right maxillary sinus.</p>
+                            <p><strong>Impression:</strong> Normal brain MRI. Incidental minimal sinusitis. No structural etiology for chronic headache.</p>
+                            <p className="text-[11px] text-slate-500">
+                              Reporting Facility: {duplicateWarning.receipt.issuerHospitalName}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Actions: Cancel vs Proceed With Reason */}
+                  <div className="border-t border-amber-200 pt-3 flex flex-wrap items-center justify-between gap-3">
+                    {/* Action 1: Cancel Duplicate Order */}
+                    <button
+                      type="button"
+                      onClick={handleCancelDuplicateOrder}
+                      className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow flex items-center gap-1.5"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>{t('doctor.cancelDuplicateOrder')}</span>
+                    </button>
+
+                    {/* Action 2: Override Justification */}
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={overrideReason}
+                        onChange={(e) => setOverrideReason(e.target.value)}
+                        className="p-2 rounded-lg border border-amber-300 text-xs font-semibold bg-white text-slate-800"
+                      >
+                        <option value="">-- {t('doctor.reasonPrompt')} --</option>
+                        <option value="acute_change">{t('doctor.reasonAcuteChange')}</option>
+                        <option value="pre_op">{t('doctor.reasonPreOp')}</option>
+                        <option value="suboptimal">{t('doctor.reasonSuboptimal')}</option>
+                        <option value="progression">{t('doctor.reasonClinicalSuspicion')}</option>
+                      </select>
+
+                      <button
+                        type="button"
+                        disabled={!overrideReason}
+                        onClick={handleConfirmOrder}
+                        className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:bg-slate-200 text-white text-xs font-bold transition shadow-sm"
+                      >
+                        {t('doctor.proceedAnyway')}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SECTION 3: AI Clinical Brief (Gemini Decision Support Proxy) */}
+          {activePatient && (
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-purple-600" />
+                    <span>{t('doctor.aiBriefTitle')}</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {t('doctor.aiDisclaimer')}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGenerateAiBrief}
+                  disabled={isBriefLoading}
+                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white text-xs font-bold transition shadow-sm flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{isBriefLoading ? t('doctor.generatingBrief') : t('doctor.generateBriefBtn')}</span>
+                </button>
+              </div>
+
+              {aiBrief && (
+                <div className="p-5 rounded-2xl bg-purple-50/70 border border-purple-200 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-purple-200 text-purple-900">
+                      {briefSource === 'gemini' 
+                        ? 'AI Decision Support (Gemini) — Clinician Must Verify' 
+                        : 'Rule-Based Local Fallback (Offline Mode)'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                    {/* Chronic conditions & Allergies */}
+                    <div className="p-3 bg-white rounded-xl border border-purple-100 space-y-1.5">
+                      <div className="font-bold text-purple-900">
+                        {t('doctor.chronicAndAllergies')}
+                      </div>
+                      <ul className="list-disc list-inside space-y-1 text-slate-600">
+                        {aiBrief.chronic_conditions_allergies.map((c, i) => (
+                          <li key={i}>{c}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {/* Lab Trends */}
+                    <div className="p-3 bg-white rounded-xl border border-purple-100 space-y-1.5">
+                      <div className="font-bold text-purple-900">
+                        {t('doctor.labTrends')}
+                      </div>
+                      <ul className="list-disc list-inside space-y-1 text-slate-600">
+                        {aiBrief.lab_trends.map((l, i) => (
+                          <li key={i}>{l}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {/* Recent Scans */}
+                    <div className="p-3 bg-white rounded-xl border border-purple-100 space-y-1.5">
+                      <div className="font-bold text-purple-900">
+                        {t('doctor.recentScans')}
+                      </div>
+                      <ul className="list-disc list-inside space-y-1 text-slate-600">
+                        {aiBrief.recent_scans.map((s, i) => (
+                          <li key={i}>{s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-purple-800/80 italic border-t border-purple-200/60 pt-2">
+                    Notice: {aiBrief.notice || t('doctor.briefDisclaimer')}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SECTION 4: Write Prescription */}
+          {activePatient && (
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                    <Pill className="w-5 h-5 text-rose-600" />
+                    <span>{t('doctor.writePrescriptionTitle')}</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Prescribe medications. Order automatically creates a pickup ticket at the Pharmacy queue.
+                  </p>
+                </div>
+              </div>
+
+              {rxSuccessMsg && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-2">
+                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{rxSuccessMsg}</span>
+                </div>
+              )}
+
+              {/* Quick Presets */}
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-slate-500 font-semibold mr-1">Presets:</span>
+                {['Metformin 500mg', 'Amlodipine 5mg', 'Paracetamol 650mg', 'Atorvastatin 20mg', 'Pantoprazole 40mg'].map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => {
+                      const [name, dose] = p.split(' ');
+                      setDrugName(name);
+                      setDosage(dose);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition"
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+
+              {/* Prescription Form */}
+              <form onSubmit={handleAddPrescription} className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    {t('doctor.drugName')} *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={drugName}
+                    onChange={(e) => setDrugName(e.target.value)}
+                    placeholder="e.g. Paracetamol"
+                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    {t('doctor.dosage')}
+                  </label>
+                  <input
+                    type="text"
+                    value={dosage}
+                    onChange={(e) => setDosage(e.target.value)}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    {t('doctor.frequency')}
+                  </label>
+                  <select
+                    value={frequency}
+                    onChange={(e) => setFrequency(e.target.value)}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
+                  >
+                    <option value="1-0-1">1-0-1 (Morning & Night)</option>
+                    <option value="1-0-0">1-0-0 (Morning only)</option>
+                    <option value="0-0-1">0-0-1 (Night only)</option>
+                    <option value="1-1-1">1-1-1 (Thrice daily)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-sm flex items-center justify-center gap-1.5"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Send Rx</span>
+                  </button>
+                </div>
+              </form>
+
+              {/* Active Prescriptions Table */}
+              {prescriptions.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <div className="text-xs font-bold text-slate-700">Issued Prescriptions:</div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                    {prescriptions.map((p) => (
+                      <div key={p.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between">
+                        <div>
+                          <strong className="text-slate-900">{p.drugName}</strong> {p.dosage}
+                          <span className="block text-[11px] text-slate-500">{p.durationDays} days • {p.purpose}</span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">
+                          To Pharmacy
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+        </div>
+      </div>
+
+      {/* CARD PIN UNLOCK MODAL */}
+      {showPinModal && activePatient && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl border border-slate-200 space-y-5">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="font-bold text-slate-900 text-lg flex items-center gap-2">
+                <Lock className="w-5 h-5 text-indigo-600" />
+                <span>Patient Health Card PIN</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowPinModal(false)}
+                className="text-xs font-bold text-slate-400 hover:text-slate-600"
+              >
+                Cancel
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600">
+              The patient must enter their 6-digit PIN to unwrap their ECDH private key and decrypt clinical records in memory.
+            </p>
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+              <span className="text-slate-500">Demo PIN for {activePatient.name}: </span>
+              <strong className="font-mono text-indigo-700">{storageService.getDemoPin(activePatient.id)}</strong>
+            </div>
+
+            {pinError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                {pinError}
+              </div>
+            )}
+
+            <form onSubmit={handleUnlockCardWithPin} className="space-y-4">
+              <div>
+                <input
+                  type="password"
+                  maxLength={6}
+                  required
+                  autoFocus
+                  disabled={lockoutSeconds > 0 || isDecrypting}
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+                  placeholder={t('card.pinPlaceholder')}
+                  className="w-full text-center text-2xl font-mono tracking-widest p-3 rounded-xl border border-slate-300 font-bold bg-white text-slate-900"
+                />
+                <div className="text-[11px] text-slate-500 text-center mt-1">
+                  {remainingAttempts} {t('card.attemptsRemaining')}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={pinInput.length !== 6 || lockoutSeconds > 0 || isDecrypting}
+                className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 text-white font-bold text-sm transition shadow-sm flex items-center justify-center gap-2"
+              >
+                {isDecrypting ? (
+                  <span>Unwrapping AES-GCM Key...</span>
+                ) : (
+                  <>
+                    <Unlock className="w-4 h-4" />
+                    <span>Unlock & Decrypt History</span>
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

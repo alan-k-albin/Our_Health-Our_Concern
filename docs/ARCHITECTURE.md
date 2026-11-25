@@ -186,3 +186,115 @@ When a patient's token is calculated to be $\le 5$ slots ahead:
 - **Visual Alert Mode (`alertMode: 'visual'`)**: Pulses an ultra high-contrast flashing banner with prominent yellow/black contrast on the kiosk and card screen. Zero audio dependency.
 - **Audio Alert Mode (`alertMode: 'audio'`)**: Synthesizes a gentle two-tone chime via the in-browser Web Audio API (no external MP3/WAV requests) and invokes the device haptic vibration API.
 - Alerts fire exactly once per patient per queue cycle to prevent repetitive notification spam.
+
+
+---
+
+## 7. Floor Map & Step-Free Navigation
+
+### Graph Model (`src/services/navigationGraph.ts`)
+
+The hospital floor plan is modelled as a weighted directed graph:
+
+- **15 nodes**: Reception, Kiosk, Lab, Radiology, MRI Suite, CT Suite, Cardiology, Pharmacy, Emergency, ICU, OPD-1 through OPD-3, Cafeteria, Lift
+- **20+ edges**: Each edge carries a `weight` (travel time in seconds) and an `accessible: boolean` flag indicating whether the path avoids stairs and uses ramp or lift access.
+
+### Routing Algorithm
+
+Dijkstra's shortest-path algorithm is applied client-side with no server call:
+
+- **Standard route**: Finds the shortest weighted path using all edges.
+- **Step-free route**: Filters the edge set to `accessible: true` only before running Dijkstra. If no step-free path exists (disconnected subgraph), an error is surfaced to the user.
+- **Multilingual directions**: Each edge is annotated with landmark references; `NavigationService.getDirections()` returns turn-by-turn instructions localised to the active i18next language.
+- **Complexity**: $O((V + E) \log V)$ with a binary min-heap; negligible for 15–20 nodes.
+
+### URL Integration
+
+The Kiosk token screen deep-links to `/map?dest=<nodeId>&stepFree=true` so patients with mobility needs receive a pre-computed step-free route immediately after token issuance.
+
+### Accessibility Audit
+
+`NavigationService.getAccessibilityAudit()` returns all nodes that lack a step-free incoming edge, enabling a future physical audit checklist for hospital facilities teams.
+
+---
+
+## 8. Break-Glass Emergency Access
+
+### Design Rationale
+
+Encrypted patient records are normally accessible only after a patient enters their PIN at the terminal. In emergency scenarios (unconscious patient, cardiac arrest), this PIN requirement would be a barrier to care. Break-glass provides a time-limited, fully-audited override.
+
+### Shamir Secret Sharing (2-of-3)
+
+- The card's symmetric key material is split into 3 shares using `shamir-secret-sharing` (see [audit links in ARCHITECTURE notes](#shamir-audit)).
+- Three named **Break-Glass Officers** hold one share each (ER Doctor, CMO, Hospital Superintendent — seeded demo officers).
+- **Any 2 of 3 shares** reconstruct the secret and open a 30-minute emergency session.
+- Neither the full secret nor any single share grants access; collusion of ≥2 officers is required.
+
+### Session Lifecycle
+
+1. Doctor selects ≥2 officers in the break-glass modal.
+2. `BreakGlassService.activateBreakGlass(selectedOfficerIds)` reconstructs the secret.
+3. A 30-minute countdown begins. The active session is stored only in component state (not persisted).
+4. Session terminates automatically at countdown zero or on explicit "Terminate Session" click.
+5. Every activation and termination event is recorded in the hash-chained audit log via `recordBreakGlassAccess()`.
+
+### Audit Log Entry
+
+```ts
+{
+  eventType: 'BREAK_GLASS_ACTIVATE',
+  officers: ['officer-1', 'officer-2'],
+  activatedAt: '<ISO timestamp>',
+  expiresAt: '<ISO timestamp>',
+  prevHash: '<hash of previous audit log entry>'
+}
+```
+
+### Production Considerations
+
+- In production, officer shares would be held on hardware tokens (HSMs or smart cards), not in browser memory.
+- Break-glass activation should require a secondary out-of-band confirmation (e.g. hospital incident number) before reconstruction.
+- The 30-minute window is a demonstration choice; production would require configurable timeouts aligned with hospital policy.
+
+### <a name="shamir-audit"></a>Shamir Package Audit Links
+
+The prototype uses [`shamir-secret-sharing`](https://www.npmjs.com/package/shamir-secret-sharing). Before any production use:
+- Verify the package's current npm integrity hash.
+- Review the source code and any available security audit reports at the linked repository.
+- Consider using a formally audited implementation (e.g. the SLIP-0039 reference or a libsodium binding) for production.
+
+> **Note**: Audit links must be re-verified before any real deployment. Package audit status changes over time.
+
+---
+
+## 9. Data Flow Summary
+
+```
+Patient → Kiosk
+  → Queue token (pseudonymous, no clinical data)
+  → Accessible alert (5-tokens-ahead, audio or visual)
+  → Floor map deep link (step-free if priorityFlag)
+
+Lab / Radiology → Issues receipt
+  → ECDSA P-256 sign with hospital demo private key (DEMO KEYS label)
+  → AES-GCM encrypt clinical record to patient public key
+  → Receipt metadata → Firestore receipts collection
+  → Ciphertext → Firestore encrypted_records collection
+
+Doctor Console → Duplicate Check
+  → Offline ECDSA verify against bundled public keys
+  → Warn (never block) on recent equivalent test
+  → Audit log entry on any override (hash-chained)
+
+Doctor Console → AI Brief
+  → Client calls /api/brief (Vercel serverless)
+  → Vercel reads GEMINI_API_KEY (server-side only)
+  → 8s server timeout; 3s client timeout; rule-based fallback
+  → Structured JSON (never logs request/response bodies)
+
+Break-Glass → 2-of-3 Shamir
+  → Reconstruct secret in memory
+  → 30-min session; audit log entry
+  → Terminate → memory cleared
+```

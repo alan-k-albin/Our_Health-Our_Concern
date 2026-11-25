@@ -104,3 +104,76 @@ The repository includes `vercel.json` with a single-page app rewrite ensuring di
   ]
 }
 ```
+
+
+---
+
+## 5. Pre-Deployment Checklist
+
+Before going live, verify each item:
+
+### Vercel
+- [ ] `VITE_FIREBASE_API_KEY` set in Vercel environment variables
+- [ ] `VITE_FIREBASE_AUTH_DOMAIN` set
+- [ ] `VITE_FIREBASE_PROJECT_ID` set
+- [ ] `VITE_FIREBASE_STORAGE_BUCKET` set
+- [ ] `VITE_FIREBASE_MESSAGING_SENDER_ID` set
+- [ ] `VITE_FIREBASE_APP_ID` set
+- [ ] `GEMINI_API_KEY` set (**server-side only** — do NOT prefix with `VITE_`)
+- [ ] `GEMINI_MODEL` set (e.g. `gemini-2.5-flash`)
+- [ ] Vercel domain added to Firebase Authorized Domains
+- [ ] `vercel.json` SPA rewrite present in repo root (✅ already committed)
+- [ ] Triggered a Redeploy after setting environment variables
+
+### Firebase
+- [ ] Anonymous Authentication enabled in Firebase Console
+- [ ] Firestore database created (Native mode)
+- [ ] `firestore.rules` deployed (`firebase deploy --only firestore:rules`)
+- [ ] `.firebaserc` project ID matches your Firebase project (currently `ourhealth-ourconcern` — update if different)
+- [ ] `firebase.json` present in repo root (✅ already committed)
+
+### Build Verification (run locally before pushing)
+```bash
+npx tsc --noEmit      # TypeScript type check
+npm test -- --run     # All 66 tests
+npm run build         # Production bundle
+```
+
+---
+
+## 6. Post-Deployment Smoke Test
+
+After deploying to Vercel:
+
+1. Open `https://your-app.vercel.app/kiosk` → confirm it loads (SPA rewrite working)
+2. Open `https://your-app.vercel.app/card` → confirm patient list loads (Firebase Auth + Firestore working)
+3. Open `https://your-app.vercel.app/doctor` → enable Demo Mode → unlock PIN → confirm AI brief loads or fallback appears
+4. Open `https://your-app.vercel.app/admin-proof` → Run Live Verification → confirm ciphertext viewer renders
+5. Open `https://your-app.vercel.app/map` → confirm SVG floor plan renders and routing works
+
+---
+
+## 7. `firebase.json` and `.firebaserc` Reference
+
+The repository includes placeholder files so you can run `firebase deploy --only firestore:rules` without additional configuration:
+
+**`.firebaserc`** — sets the default Firebase project:
+```json
+{
+  "projects": {
+    "default": "ourhealth-ourconcern"
+  }
+}
+```
+> Update `"ourhealth-ourconcern"` to your actual Firebase project ID if different.
+
+**`firebase.json`** — declares Firestore rules deployment target:
+```json
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}
+```
+
+No secrets are stored in either file. The Firebase project ID is not a secret.

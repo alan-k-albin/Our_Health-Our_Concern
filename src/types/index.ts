@@ -1,0 +1,163 @@
+export type LanguageCode = 'en' | 'hi' | 'ml';
+
+export interface AccessibilityProfile {
+  mobility: 'standard' | 'wheelchair' | 'crutches';
+  vision: 'standard' | 'low-vision' | 'blind';
+  hearing: 'standard' | 'deaf';
+  cognitive: 'standard' | 'simplified';
+  attendant: boolean;
+  preferredLanguage: LanguageCode;
+}
+
+export interface Patient {
+  id: string; // e.g. "P-1001"
+  name: string;
+  age: number;
+  gender: 'female' | 'male' | 'other';
+  hasPhone: boolean;
+  phoneNumber?: string;
+  recoveryCode: string; // Printed 1-time recovery code (e.g. "RECV-7829-4103")
+  pin: string; // For demo unlocks, e.g. "1234"
+  bloodGroup: string;
+  drugAllergies: string[];
+  criticalConditions: string[];
+  accessibility: AccessibilityProfile;
+  publicKeyHex: string;
+  wrappedPrivateKeyPinHex: string; // Private key wrapped by PIN-derived key
+  wrappedPrivateKeyRecoveryHex: string; // Private key wrapped by Recovery-derived key
+  isRevoked?: boolean;
+}
+
+export interface Hospital {
+  id: string;
+  name: string;
+  shortName: string;
+  type: 'district' | 'taluk' | 'private_lab';
+  location: string;
+  contactNumber: string;
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk?: JsonWebKey; // Provided for synthetic signing in demo
+}
+
+export type TestCategory = 'lab' | 'radiology' | 'cardiology' | 'general';
+
+export interface TestReceipt {
+  receiptId: string;
+  patientPublicId: string; // Matches patient's public identifier
+  testCode: string; // e.g. "RAD-MRI-BRAIN"
+  testName: string;
+  category: TestCategory;
+  performedAt: string; // ISO 8601
+  issuerHospitalId: string;
+  issuerHospitalName: string;
+  reportHash: string; // SHA-256 of synthetic report content
+  sensitive: boolean; // If true, encrypted to patient key
+  signatureHex: string; // ECDSA P-256 signature by issuing hospital
+}
+
+export interface DuplicateRule {
+  testCode: string;
+  testName: string;
+  category: TestCategory;
+  recencyDays: number;
+  estCostInr: number;
+  clinicalNote: string; // "placeholder — clinician to validate"
+}
+
+export interface EncryptedRecord {
+  recordId: string;
+  patientPublicId: string;
+  category: TestCategory;
+  testCode: string;
+  testName: string;
+  date: string;
+  issuerHospitalId: string;
+  issuerHospitalName: string;
+  // Encrypted content: AES-GCM encrypted payload, content key encrypted via ECDH
+  ciphertextHex: string;
+  ivHex: string;
+  ephemeralPublicKeyJwk: JsonWebKey;
+  wrappedContentKeyHex: string;
+  // Metadata stored in Firestore for minimal querying
+  isEmergencySubset?: boolean;
+}
+
+export interface DecryptedRecordPayload {
+  recordId: string;
+  patientName: string;
+  testCode: string;
+  testName: string;
+  findings: string;
+  impression: string;
+  prescribingDoctor: string;
+  reportedAt: string;
+  vitals?: {
+    bp?: string;
+    pulse?: number;
+    spO2?: number;
+    temp?: string;
+  };
+  values?: Record<string, string | number>;
+}
+
+export type QueueDepartment = 'OPD' | 'Lab' | 'X-Ray' | 'CT' | 'MRI' | 'Pharmacy';
+
+export interface QueueItem {
+  id: string;
+  tokenNumber: string; // e.g. "OPD-012"
+  patientId: string;
+  patientName: string;
+  patientAge: number;
+  department: QueueDepartment;
+  priorityFlag: boolean; // senior (60+) or disabled
+  isPriorityServedSlot?: boolean; // Every 10th slot served
+  status: 'waiting' | 'called' | 'in-progress' | 'completed' | 'cancelled';
+  attendantCoToken?: string; // Token for companion
+  hearingImpaired?: boolean;
+  createdAt: string;
+  estimatedWaitMinutes?: number;
+}
+
+export interface PrescriptionItem {
+  id: string;
+  drugName: string;
+  dosage: string;
+  purpose: string; // e.g. "Blood pressure control"
+  timing: {
+    morning: boolean;
+    noon: boolean;
+    night: boolean;
+    beforeFood: boolean;
+  };
+  durationDays: number;
+  stockAvailable: boolean;
+}
+
+export interface Prescription {
+  id: string;
+  patientId: string;
+  patientName: string;
+  doctorName: string;
+  date: string;
+  items: PrescriptionItem[];
+  dispensed: boolean;
+  dispensedAt?: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  details: string;
+  previousHash: string;
+  currentHash: string;
+}
+
+export interface AIBriefResponse {
+  chronic_conditions_allergies: string[];
+  lab_trends: string[];
+  recent_scans: string[];
+  duplicate_warnings: string[];
+  notice: string; // "Clinician decides. Decision-support only, no diagnosis."
+}

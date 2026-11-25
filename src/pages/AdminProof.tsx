@@ -18,6 +18,12 @@ import { EncryptedRecord } from '../types';
 import { DUPLICATE_RULES } from '../config/duplicateRules';
 import { HOSPITALS, HOSPITAL_REGISTRY } from '../config/hospitals';
 import { verifyReceipt } from '../crypto/core';
+import { 
+  getAuditLog, 
+  verifyAuditLogIntegrity, 
+  seedInitialAuditLogIfEmpty, 
+  AuditLogEntry 
+} from '../services/auditLog';
 
 export const AdminProof: React.FC = () => {
   const [showRawCiphertext, setShowRawCiphertext] = useState<boolean>(true);
@@ -38,6 +44,22 @@ export const AdminProof: React.FC = () => {
     cardStoresFound: 0,
   });
   const [liveVerificationTimestamp, setLiveVerificationTimestamp] = useState<string>('');
+  const [auditEntries, setAuditEntries] = useState<AuditLogEntry[]>([]);
+  const [auditIntegrityResult, setAuditIntegrityResult] = useState<{
+    valid: boolean;
+    brokenAtIndex?: number;
+    reason?: string;
+  } | null>(null);
+
+  const runAuditIntegrityCheck = async () => {
+    let entries = getAuditLog();
+    if (entries.length === 0) {
+      entries = await seedInitialAuditLogIfEmpty();
+    }
+    setAuditEntries(entries);
+    const result = await verifyAuditLogIntegrity();
+    setAuditIntegrityResult(result);
+  };
 
   const runLiveVerificationSuite = async () => {
     setIsVerifying(true);
@@ -112,6 +134,7 @@ export const AdminProof: React.FC = () => {
   useEffect(() => {
     storageService.initStorage().then(() => {
       runLiveVerificationSuite();
+      runAuditIntegrityCheck();
     });
   }, []);
 
@@ -432,6 +455,127 @@ export const AdminProof: React.FC = () => {
               Projected India 60+ population by 2036 (~15% of populace). Protected against repeat diagnostic spending.
             </p>
           </div>
+        </div>
+      </div>
+
+      {/* 5. TAMPER-EVIDENT HASH-CHAINED AUDIT LOG (P2 - Item 15) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <Lock className="w-4 h-4 text-indigo-600" />
+              <span>Tamper-Evident Hash-Chained Audit Ledger</span>
+            </h2>
+            <p className="text-xs text-slate-500">
+              Append-only SHA-256 block ledger tracking all clinician duplicate overrides and Shamir emergency break-glass quorums.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {auditIntegrityResult && (
+              <span
+                className={`px-2.5 py-1 rounded-full text-xs font-mono font-bold flex items-center gap-1 ${
+                  auditIntegrityResult.valid
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                    : 'bg-red-100 text-red-800 border border-red-300'
+                }`}
+              >
+                {auditIntegrityResult.valid ? (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    CHAIN INTEGRITY: 100% VALID ({auditEntries.length} Blocks)
+                  </>
+                ) : (
+                  <>
+                    <Info className="w-3.5 h-3.5 text-red-600" />
+                    INTEGRITY FAILURE: Block #{auditIntegrityResult.brokenAtIndex}
+                  </>
+                )}
+              </span>
+            )}
+            <button
+              onClick={runAuditIntegrityCheck}
+              className="p-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
+              title="Re-verify entire hash-chain from genesis block"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Re-Verify Chain
+            </button>
+          </div>
+        </div>
+
+        {/* Audit Log Blocks */}
+        <div className="space-y-3">
+          {auditEntries.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4 text-center">
+              No audit entries recorded yet. Duplicate overrides or break-glass activations will appear here.
+            </p>
+          ) : (
+            auditEntries.map((entry) => (
+              <div
+                key={entry.index}
+                className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white transition-colors space-y-2.5 font-sans"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60 pb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded font-mono text-[11px] font-bold bg-slate-900 text-slate-100">
+                      Block #{entry.index} {entry.index === 0 && '(Genesis)'}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                        entry.action === 'BREAK_GLASS'
+                          ? 'bg-purple-100 text-purple-800 border border-purple-200'
+                          : 'bg-amber-100 text-amber-800 border border-amber-200'
+                      }`}
+                    >
+                      {entry.action.replace('_', ' ')}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-800">
+                      Patient: <span className="font-mono">{entry.patientPublicId}</span> • {entry.testName}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-mono text-slate-500">
+                    {new Date(entry.timestamp).toLocaleString()}
+                  </span>
+                </div>
+
+                {/* Details */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-slate-500 font-medium">Authorized Clinician / Quorum:</span>
+                    <p className="text-slate-800 font-semibold">{entry.doctorName} ({entry.hospitalId})</p>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 font-medium">Prior Duplicate Receipt Reference:</span>
+                    <p className="font-mono text-slate-700">{entry.priorReceiptId}</p>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-slate-500 text-xs font-medium">Clinical Justification:</span>
+                  <p className="text-xs text-slate-800 bg-white p-2 rounded-lg border border-slate-200 mt-1 italic">
+                    "{entry.reason}"
+                  </p>
+                </div>
+
+                {/* Cryptographic Hash Chaining Visual */}
+                <div className="pt-1 border-t border-slate-200/60 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
+                  <div className="flex items-center gap-1.5 text-slate-500">
+                    <span className="font-semibold text-slate-600">Prev Hash:</span>
+                    <span className="bg-slate-200/80 px-1.5 py-0.5 rounded truncate max-w-[160px]" title={entry.prevHash}>
+                      {entry.prevHash.slice(0, 16)}...
+                    </span>
+                  </div>
+                  <span className="text-slate-400">➔ SHA-256 Chained ➔</span>
+                  <div className="flex items-center gap-1.5 text-emerald-700 font-bold">
+                    <span className="text-slate-600 font-semibold">Entry Hash:</span>
+                    <span className="bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded truncate max-w-[180px]" title={entry.entryHash}>
+                      {entry.entryHash.slice(0, 18)}...
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
 

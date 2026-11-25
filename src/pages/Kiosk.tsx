@@ -922,7 +922,7 @@ export const Kiosk: React.FC = () => {
                       {t('kiosk.stepFreeRouteLabel')}
                     </span>
                     <Link
-                      to="/map"
+                      to={`/map?dest=${selectedDept?.id || 'opd'}&stepFree=${needsWheelchairRoute}`}
                       className="text-xs font-bold text-blue-600 dark:text-yellow-400 hover:underline flex items-center gap-1"
                     >
                       <MapPin className="w-3.5 h-3.5" />

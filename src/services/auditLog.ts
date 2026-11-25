@@ -100,6 +100,81 @@ export async function recordDuplicateOverride(params: {
 }
 
 /**
+ * Appends an emergency break-glass event to the tamper-evident hash-chained audit log
+ */
+export async function recordBreakGlassAccess(params: {
+  patientPublicId: string;
+  patientName: string;
+  doctorName: string;
+  cmoName: string;
+  hospitalId: string;
+  emergencyReason: string;
+}): Promise<AuditLogEntry> {
+  const log = getStoredLog();
+  const prevEntry = log.length > 0 ? log[log.length - 1] : null;
+  const prevHash = prevEntry ? prevEntry.entryHash : GENESIS_HASH;
+  const index = log.length;
+  const timestamp = new Date().toISOString();
+
+  const draft: Omit<AuditLogEntry, 'entryHash'> = {
+    index,
+    timestamp,
+    action: 'BREAK_GLASS',
+    patientPublicId: params.patientPublicId,
+    testCode: 'EMERGENCY-ACCESS',
+    testName: `Emergency Break-Glass: ${params.patientName}`,
+    reason: `Shamir 2-of-3 quorum: ${params.doctorName} (ER Doctor) + ${params.cmoName} (CMO). Reason: ${params.emergencyReason}`,
+    doctorName: params.doctorName,
+    hospitalId: params.hospitalId,
+    priorReceiptId: 'SHAMIR-QUORUM-2OF3',
+    prevHash,
+  };
+
+  const canonical = computeCanonicalEntryString(draft);
+  const entryHash = await computeSha256Hex(canonical);
+
+  const fullEntry: AuditLogEntry = {
+    ...draft,
+    entryHash,
+  };
+
+  log.push(fullEntry);
+  saveStoredLog(log);
+  return fullEntry;
+}
+
+/**
+ * Seeds initial demonstrative audit log entries if storage is empty
+ */
+export async function seedInitialAuditLogIfEmpty(): Promise<AuditLogEntry[]> {
+  const current = getStoredLog();
+  if (current.length > 0) return current;
+
+  // Entry 0 (Genesis Override)
+  await recordDuplicateOverride({
+    patientPublicId: 'P-1002',
+    testCode: 'RAD-CT-CHEST',
+    testName: 'HRCT Chest (High Resolution)',
+    reason: 'Acute post-operative hemoptysis requiring contrast restaging',
+    doctorName: 'Dr. Sarah Varma',
+    hospitalId: 'HOSP-DIST-01',
+    priorReceiptId: 'REC-TALUK-1002-CT',
+  });
+
+  // Entry 1 (Emergency Break-Glass)
+  await recordBreakGlassAccess({
+    patientPublicId: 'P-1004',
+    patientName: 'Rajesh Kumar',
+    doctorName: 'Dr. Rajiv Menon',
+    cmoName: 'Dr. K. S. Radhakrishnan',
+    hospitalId: 'HOSP-DIST-01',
+    emergencyReason: 'Severe road traffic trauma with altered sensorium; unable to provide PIN',
+  });
+
+  return getStoredLog();
+}
+
+/**
  * Retrieves the full audit log
  */
 export function getAuditLog(): AuditLogEntry[] {

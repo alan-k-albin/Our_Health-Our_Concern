@@ -20,13 +20,10 @@ export const PrototypeBanner: React.FC = () => {
   };
 
   return (
-    <div className="bg-amber-500 text-amber-950 px-4 py-2 text-xs md:text-sm font-semibold flex flex-wrap items-center justify-between gap-2 shadow-sm border-b border-amber-600 sticky top-0 z-50">
+    <div className="bg-amber-500 text-amber-950 px-4 py-1.5 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 shadow-xs border-b border-amber-600 sticky top-0 z-50">
       <div className="flex items-center gap-2">
-        <AlertCircle className="w-4 h-4 shrink-0 text-amber-950" />
-        <span>{t('app.prototypeBanner')}</span>
-        <span className="hidden sm:inline bg-amber-600/30 text-amber-950 px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider">
-          {t('app.heroTag')}
-        </span>
+        <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-950" />
+        <span>Prototype — synthetic data only. Not a medical device.</span>
       </div>
 
       <div className="flex items-center gap-3">

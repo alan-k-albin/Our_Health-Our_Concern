@@ -394,7 +394,7 @@ export const CardWallet: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8 space-y-8">
+    <div className="max-w-xl mx-auto px-4 py-6 space-y-6">
       {/* Top Patient Selector for Hackathon Demo */}
       <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2">

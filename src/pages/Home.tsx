@@ -1,6 +1,5 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { 
   CreditCard, 
   Stethoscope, 
@@ -9,205 +8,407 @@ import {
   Scan, 
   Pill, 
   LockKeyhole, 
-  MapPin, 
-  CheckCircle2, 
-  ShieldAlert, 
-  ShieldCheck,
-  Sparkles,
-  ArrowRight,
-  Users
+  Sparkles, 
+  ArrowRight, 
+  Wifi, 
+  WifiOff, 
+  RotateCcw, 
+  Sliders, 
+  ChevronDown, 
+  ChevronUp, 
+  X, 
+  Clock, 
+  Building2
 } from 'lucide-react';
-import { SEED_PATIENTS } from '../data/seedData';
-import { HOSPITALS } from '../config/hospitals';
 import { storageService } from '../services/storage';
+import { isConnected } from '../services/firebase';
+import { Patient, QueueItem } from '../types';
 
 export const Home: React.FC = () => {
-  const { t } = useTranslation();
+  const navigate = useNavigate();
 
-  const roleCards = [
+  // Control Room State
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [lastSyncTime, setLastSyncTime] = useState<string>('');
+  const [showFlowGuide, setShowFlowGuide] = useState<boolean>(true);
+  const [showAboutSection, setShowAboutSection] = useState<boolean>(false);
+  const [selectedPersonaId, setSelectedPersonaId] = useState<string>('P-1005');
+
+  // Demo Mode toggle
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(() => {
+    const saved = localStorage.getItem('carereceipt_demo_mode');
+    return saved !== null ? saved === 'true' : true;
+  });
+
+  useEffect(() => {
+    storageService.initStorage().then(() => {
+      setPatients(storageService.getPatients());
+      setQueue(storageService.getQueue());
+      setLastSyncTime(new Date().toLocaleTimeString());
+    });
+
+    const unsub = storageService.subscribeToQueue((items) => {
+      setQueue(items);
+      setLastSyncTime(new Date().toLocaleTimeString());
+    });
+
+    return unsub;
+  }, []);
+
+  const handleToggleDemoMode = () => {
+    const next = !isDemoMode;
+    setIsDemoMode(next);
+    localStorage.setItem('carereceipt_demo_mode', String(next));
+    window.dispatchEvent(new Event('carereceipt_demo_mode_changed'));
+  };
+
+  const handleResetData = () => {
+    if (window.confirm('Reset all demo data to initial cryptographic state?')) {
+      storageService.resetDemoData();
+      window.location.reload();
+    }
+  };
+
+  // Queue counts per department
+  const opdWaiting = queue.filter((q) => q.department === 'OPD' && q.status === 'waiting').length;
+  const labWaiting = queue.filter((q) => q.department === 'Lab' && q.status === 'waiting').length;
+  const radWaiting = queue.filter((q) => (q.department === 'X-Ray' || q.department === 'CT' || q.department === 'MRI') && q.status === 'waiting').length;
+  const pharmWaiting = queue.filter((q) => q.department === 'Pharmacy' && q.status === 'waiting').length;
+
+  const roleTerminals = [
     {
       to: '/kiosk',
-      title: t('nav.kiosk'),
-      subtitle: t('kiosk.subtitle'),
+      title: 'Hospital Kiosk',
+      subtitle: 'Fullscreen touch check-in with symbol & Web Speech API navigation',
       icon: Monitor,
-      color: 'from-blue-600 to-sky-600',
-      badge: 'P0 Item 4',
+      badge: 'Fullscreen Mode',
+      color: 'bg-blue-700 text-white',
+      border: 'border-blue-200 hover:border-blue-400',
     },
     {
       to: '/card',
-      title: t('card.title'),
-      subtitle: t('card.subtitle'),
+      title: 'Patient Health Card',
+      subtitle: 'Mobile-first encrypted credential wallet & offline verifiable receipts',
       icon: CreditCard,
-      color: 'from-emerald-600 to-teal-600',
-      badge: 'P0 Item 2 (Hero)',
+      badge: 'Mobile Viewport',
+      color: 'bg-emerald-700 text-white',
+      border: 'border-emerald-200 hover:border-emerald-400',
     },
     {
       to: '/doctor',
-      title: t('doctor.title'),
-      subtitle: t('doctor.tapPrompt'),
+      title: 'Doctor OPD Console',
+      subtitle: 'In-memory PIN decryption, offline duplicate test warning, Gemini AI brief',
       icon: Stethoscope,
-      color: 'from-indigo-600 to-purple-600',
-      badge: 'P0 Item 6 (Hero)',
+      badge: 'Core Hero Flow',
+      color: 'bg-indigo-700 text-white',
+      border: 'border-indigo-200 hover:border-indigo-400',
     },
     {
       to: '/lab',
-      title: t('nav.lab'),
-      subtitle: 'Diagnostic specimen queue & result issuance',
+      title: 'Diagnostic Lab Desk',
+      subtitle: 'Specimen pickup, structured assay values, ECDSA signing & encryption',
       icon: FlaskConical,
-      color: 'from-amber-600 to-orange-600',
       badge: 'P1 Item 8',
+      color: 'bg-teal-700 text-white',
+      border: 'border-teal-200 hover:border-teal-400',
     },
     {
       to: '/radiology',
-      title: t('nav.radiology'),
-      subtitle: 'X-Ray, CT, and MRI imaging queues',
+      title: 'Radiology Imaging Desk',
+      subtitle: 'Modality queue, synthetic DICOM slice preview, signed scan receipts',
       icon: Scan,
-      color: 'from-cyan-600 to-blue-700',
       badge: 'P1 Item 8',
+      color: 'bg-cyan-700 text-white',
+      border: 'border-cyan-200 hover:border-cyan-400',
     },
     {
       to: '/pharmacy',
-      title: t('nav.pharmacy'),
-      subtitle: 'Prescription dispensation & pictorial schedule',
+      title: 'Outpatient Pharmacy',
+      subtitle: 'Pre-queued prescriptions, stock verification & multilingual WhatsApp schedule',
       icon: Pill,
-      color: 'from-rose-600 to-pink-600',
       badge: 'P1 Item 9',
+      color: 'bg-rose-700 text-white',
+      border: 'border-rose-200 hover:border-rose-400',
     },
     {
       to: '/admin-proof',
-      title: t('adminProof.badge'),
-      subtitle: t('adminProof.description'),
+      title: 'Audit Proof & Impact',
+      subtitle: 'Live-computed ciphertext scanner, ECDSA verification suite, impact figures',
       icon: LockKeyhole,
-      color: 'from-violet-600 to-indigo-800',
-      badge: 'P0 Item 3',
-    },
-    {
-      to: '/map',
-      title: t('nav.map'),
-      subtitle: t('kiosk.stepFreeRouteLabel'),
-      icon: MapPin,
-      color: 'from-teal-600 to-emerald-700',
-      badge: 'P2 Item 13',
+      badge: 'Live Verification',
+      color: 'bg-slate-800 text-white',
+      border: 'border-slate-300 hover:border-slate-400',
     },
   ];
 
+  const heroSteps = [
+    { num: '1', title: 'Tap Card at Kiosk', desc: 'Select OPD or department at /kiosk', route: '/kiosk' },
+    { num: '2', title: 'Doctor Order Entry', desc: 'Doctor opens /doctor and attempts to order MRI Brain', route: '/doctor' },
+    { num: '3', title: 'Duplicate Warning', desc: 'Offline warning flags scan done 12 days ago, saving ₹4,500', route: '/doctor' },
+    { num: '4', title: 'PIN Decryption', desc: 'Enter 6-digit PIN to decrypt prior scan in-memory (10m session)', route: '/doctor' },
+    { num: '5', title: 'AI Clinical Brief', desc: 'Gemini serverless brief synthesizes lab trends & prior scans', route: '/doctor' },
+    { num: '6', title: 'Lab Issues Receipt', desc: 'Lab at /lab signs result; doctor console syncs in real-time', route: '/lab' },
+  ];
+
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8 space-y-10">
-      {/* Hero Header */}
-      <div className="bg-gradient-to-br from-slate-900 via-sky-950 to-slate-900 text-white rounded-3xl p-8 md:p-12 shadow-xl border border-sky-800/40 relative overflow-hidden">
-        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-80 h-80 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />
-        
-        <div className="max-w-3xl space-y-4 relative z-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{t('home.badge')}</span>
-          </div>
-
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-            {t('home.headlinePart1')} <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-emerald-400">
-              {t('home.headlinePart2')}
-            </span>
-          </h1>
-
-          <p className="text-slate-300 text-base sm:text-lg leading-relaxed">
-            {t('home.heroDesc')}
-          </p>
-
-          {/* Quick Demo CTA */}
-          <div className="pt-2 flex flex-wrap gap-3">
-            <Link
-              to="/doctor"
-              className="px-6 py-3 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold rounded-xl shadow-lg shadow-sky-500/20 transition flex items-center gap-2"
-            >
-              <span>{t('home.tryDoctorFlow')}</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link
-              to="/card"
-              className="px-6 py-3 bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-white font-semibold rounded-xl transition flex items-center gap-2"
-            >
-              <span>{t('home.viewCard')}</span>
-              <CreditCard className="w-4 h-4" />
-            </Link>
-            <Link
-              to="/admin-proof"
-              className="px-6 py-3 bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-white font-semibold rounded-xl transition flex items-center gap-2"
-            >
-              <span>{t('home.verifyProofs')}</span>
-              <LockKeyhole className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
-      </div>
-
-      {/* 90-Second Hero Flow Quick Tour */}
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
-        <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-          <span>{t('home.demoTourTitle')}</span>
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-sm">
-          <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-            <div className="font-bold text-sky-700">{t('home.step1Title')}</div>
-            <p className="text-slate-600 text-xs">
-              {t('home.step1Desc')}
-            </p>
-          </div>
-          <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-            <div className="font-bold text-indigo-700">{t('home.step2Title')}</div>
-            <p className="text-slate-600 text-xs">
-              {t('home.step2Desc')}
-            </p>
-          </div>
-          <div className="p-4 bg-amber-50 rounded-xl border border-amber-200 space-y-1">
-            <div className="font-bold text-amber-800 flex items-center gap-1">
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>{t('home.step3Title')}</span>
+    <div className="max-w-7xl mx-auto px-4 py-8 space-y-8">
+      {/* 1. COMPACT DEMO CONTROL ROOM HEADER */}
+      <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-md border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-sky-500 text-slate-950 flex items-center justify-center font-black">
+              CR
             </div>
-            <p className="text-amber-900 text-xs">
-              {t('home.step3Desc')}
-            </p>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl font-bold tracking-tight">CareReceipt Demo Control Room</h1>
+                <span className="text-[10px] bg-sky-500/20 text-sky-300 font-mono font-semibold px-2 py-0.5 rounded border border-sky-400/30">
+                  LIVE PROTOTYPE
+                </span>
+              </div>
+              <p className="text-xs text-slate-400">
+                Operational control cockpit for evaluating privacy-preserving hospital workflows & verifiable receipts.
+              </p>
+            </div>
           </div>
-          <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-            <div className="font-bold text-purple-700">{t('home.step4Title')}</div>
-            <p className="text-slate-600 text-xs">
-              {t('home.step4Desc')}
-            </p>
-          </div>
+        </div>
+
+        {/* Control Room Buttons */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Demo Mode Toggle */}
+          <button
+            onClick={handleToggleDemoMode}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1.5 ${
+              isDemoMode
+                ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-xs'
+                : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+            }`}
+            title="Controls whether guide overlays and demo badges are displayed"
+          >
+            <Sliders className="w-3.5 h-3.5" />
+            <span>Demo Mode: {isDemoMode ? 'ON' : 'OFF'}</span>
+          </button>
+
+          {/* Reset Demo Data Button */}
+          <button
+            onClick={handleResetData}
+            className="px-3 py-1.5 rounded-lg text-xs font-bold text-rose-300 bg-rose-950/60 hover:bg-rose-900/80 border border-rose-800 transition flex items-center gap-1.5"
+            title="Re-seeds cryptographic core and resets queues"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Demo Data</span>
+          </button>
         </div>
       </div>
 
-      {/* Role Navigation Cards */}
-      <div className="space-y-4">
-        <h2 className="text-xl font-bold text-slate-900">{t('home.portalsTitle')}</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {roleCards.map((card) => {
-            const Icon = card.icon;
-            return (
-              <Link
-                key={card.to}
-                to={card.to}
-                className="group relative bg-white rounded-2xl p-5 shadow-sm border border-slate-200 hover:shadow-md hover:border-sky-300 transition flex flex-col justify-between"
+      {/* 2. LIVE SYSTEM STATUS BAR */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 text-xs">
+        <div className="space-y-0.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+            {isConnected ? <Wifi className="w-3 h-3 text-emerald-600" /> : <WifiOff className="w-3 h-3 text-amber-600" />}
+            <span>Cloud Sync</span>
+          </span>
+          <div className="font-semibold text-slate-800">
+            {isConnected ? 'Firestore Realtime' : 'Offline Local Queue'}
+          </div>
+        </div>
+
+        <div className="space-y-0.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">OPD Waiting</span>
+          <div className="font-mono font-bold text-slate-800 text-sm">{opdWaiting} tickets</div>
+        </div>
+
+        <div className="space-y-0.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lab Orders</span>
+          <div className="font-mono font-bold text-slate-800 text-sm">{labWaiting} pending</div>
+        </div>
+
+        <div className="space-y-0.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Radiology</span>
+          <div className="font-mono font-bold text-slate-800 text-sm">{radWaiting} scans</div>
+        </div>
+
+        <div className="space-y-0.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pharmacy</span>
+          <div className="font-mono font-bold text-slate-800 text-sm">{pharmWaiting} waiting</div>
+        </div>
+
+        <div className="space-y-0.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+            <Clock className="w-3 h-3" />
+            <span>Last Sync</span>
+          </span>
+          <div className="font-mono text-slate-700">{lastSyncTime || 'Active'}</div>
+        </div>
+      </div>
+
+      {/* 3. DISMISSIBLE "HERO FLOW GUIDE" STEPPER */}
+      {showFlowGuide && (
+        <div className="bg-sky-50 border border-sky-200 rounded-xl p-5 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-sky-700" />
+              <h2 className="text-sm font-bold text-sky-950">Recommended 90-Second Hero Flow Walkthrough</h2>
+            </div>
+            <button
+              onClick={() => setShowFlowGuide(false)}
+              className="text-xs text-sky-700 hover:text-sky-900 font-semibold flex items-center gap-1"
+            >
+              <span>Dismiss Guide</span>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+            {heroSteps.map((step) => (
+              <button
+                key={step.num}
+                onClick={() => navigate(step.route)}
+                className="text-left bg-white p-3 rounded-lg border border-sky-200 hover:border-sky-400 transition shadow-2xs flex flex-col justify-between group"
               >
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <div className={`w-10 h-10 rounded-xl bg-gradient-to-tr ${card.color} text-white flex items-center justify-center shadow-sm`}>
+                  <div className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 font-bold text-[10px] flex items-center justify-center mb-1.5 font-mono">
+                    {step.num}
+                  </div>
+                  <div className="font-bold text-xs text-slate-900 group-hover:text-sky-700 transition">
+                    {step.title}
+                  </div>
+                  <div className="text-[11px] text-slate-500 leading-tight mt-1">
+                    {step.desc}
+                  </div>
+                </div>
+                <div className="text-[10px] font-mono text-sky-600 font-semibold mt-2 flex items-center gap-1">
+                  <span>Open</span>
+                  <ArrowRight className="w-2.5 h-2.5" />
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 4. INTERACTIVE PERSONA PICKER */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Synthetic Test Personas</h2>
+            <p className="text-xs text-slate-500">
+              Select a persona to inspect their credentials, view their card, or simulate doctor consultation.
+            </p>
+          </div>
+          <span className="text-xs text-slate-400 font-mono">{patients.length} seeded personas</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          {patients.map((p) => {
+            const isSelected = selectedPersonaId === p.id;
+            return (
+              <div
+                key={p.id}
+                onClick={() => setSelectedPersonaId(p.id)}
+                className={`p-3.5 rounded-xl border text-left cursor-pointer transition flex flex-col justify-between ${
+                  isSelected
+                    ? 'border-sky-600 bg-sky-50/70 ring-1 ring-sky-500 shadow-xs'
+                    : 'border-slate-200 bg-slate-50/40 hover:bg-slate-100/70'
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-xs text-slate-900">{p.name}</span>
+                    <span className="font-mono text-[10px] text-slate-500">{p.id}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-600">
+                    {p.age}y • {p.gender[0].toUpperCase()} • Blood: <span className="font-semibold">{p.bloodGroup}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1 text-[9px] pt-1">
+                    {p.accessibility.mobility === 'wheelchair' && (
+                      <span className="bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded font-semibold">
+                        Wheelchair
+                      </span>
+                    )}
+                    {p.accessibility.attendant && (
+                      <span className="bg-purple-100 text-purple-800 px-1.5 py-0.2 rounded font-semibold">
+                        Attendant
+                      </span>
+                    )}
+                    {p.accessibility.hearing === 'deaf' && (
+                      <span className="bg-rose-100 text-rose-800 px-1.5 py-0.2 rounded font-semibold">
+                        Deaf / Visual Alert
+                      </span>
+                    )}
+                    {p.accessibility.vision === 'low-vision' && (
+                      <span className="bg-cyan-100 text-cyan-800 px-1.5 py-0.2 rounded font-semibold">
+                        Low Vision
+                      </span>
+                    )}
+                    {p.id === 'P-1005' && (
+                      <span className="bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-semibold">
+                        Prior MRI (12d ago)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-slate-200/60 mt-3 flex items-center justify-between text-[11px]">
+                  <Link
+                    to={`/card?patient=${p.id}`}
+                    className="text-sky-700 hover:text-sky-900 font-semibold"
+                  >
+                    View Card
+                  </Link>
+                  <Link
+                    to="/doctor"
+                    className="text-slate-500 hover:text-slate-900 font-semibold"
+                  >
+                    Consult
+                  </Link>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 5. ROLE TERMINALS LAUNCHPAD */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold text-slate-900">Hospital Operational Role Terminals</h2>
+          <span className="text-xs text-slate-400">Click any terminal to launch role</span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {roleTerminals.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`bg-white rounded-xl p-5 border ${item.border} shadow-2xs hover:shadow-md transition flex flex-col justify-between group`}
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className={`w-10 h-10 rounded-lg ${item.color} flex items-center justify-center shadow-xs`}>
                       <Icon className="w-5 h-5" />
                     </div>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                      {card.badge}
+                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                      {item.badge}
                     </span>
                   </div>
-                  <h3 className="font-bold text-slate-900 group-hover:text-sky-600 transition text-base">
-                    {card.title}
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                    {card.subtitle}
-                  </p>
+
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 group-hover:text-sky-700 transition">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs text-slate-500 leading-relaxed mt-1">
+                      {item.subtitle}
+                    </p>
+                  </div>
                 </div>
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-end text-xs font-semibold text-sky-600 group-hover:translate-x-1 transition">
-                  <span>{t('home.openPortal')} &rarr;</span>
+
+                <div className="pt-4 border-t border-slate-100 mt-4 flex items-center justify-between text-xs font-semibold text-slate-600 group-hover:text-slate-900">
+                  <span>Open Terminal</span>
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                 </div>
               </Link>
             );
@@ -215,102 +416,70 @@ export const Home: React.FC = () => {
         </div>
       </div>
 
-      {/* Seeded Patients & Hospitals Overview */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Seeded Patients */}
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-slate-900 flex items-center gap-2">
-              <Users className="w-5 h-5 text-sky-600" />
-              <span>{t('home.seededPatientsTitle')}</span>
-            </h3>
-            <span className="text-xs bg-sky-50 text-sky-700 px-2 py-0.5 rounded font-medium">
-              Demo Personas
-            </span>
+      {/* 6. COLLAPSED "ABOUT THIS PROTOTYPE" SECTION */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+        <button
+          onClick={() => setShowAboutSection(!showAboutSection)}
+          className="w-full p-4 text-left flex items-center justify-between hover:bg-slate-50 transition"
+        >
+          <div className="flex items-center gap-2.5">
+            <Building2 className="w-4 h-4 text-slate-500" />
+            <div>
+              <span className="text-sm font-bold text-slate-900">About this Prototype & Demographics</span>
+              <span className="text-xs text-slate-500 block">
+                Problem frame, 2036 elderly projections, and cryptographic security architecture.
+              </span>
+            </div>
           </div>
+          {showAboutSection ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+        </button>
 
-          <div className="space-y-2.5 text-xs">
-            {SEED_PATIENTS.map((p) => (
-              <div
-                key={p.id}
-                className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center justify-between gap-3 hover:bg-slate-100/80 transition"
-              >
-                <div>
-                  <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                    <span>{p.name}</span>
-                    <span className="text-[11px] text-slate-500 font-normal">({p.id}, {p.age}y, {p.gender})</span>
-                    {p.accessibility.mobility === 'wheelchair' && (
-                      <span className="bg-amber-100 text-amber-800 text-[10px] px-1.5 py-0.2 rounded font-semibold">
-                        {t('card.wheelchairPriority')}
-                      </span>
-                    )}
-                    {p.accessibility.vision === 'low-vision' && (
-                      <span className="bg-blue-100 text-blue-800 text-[10px] px-1.5 py-0.2 rounded font-semibold">
-                        {t('card.highContrast')}
-                      </span>
-                    )}
-                    {p.accessibility.hearing === 'deaf' && (
-                      <span className="bg-purple-100 text-purple-800 text-[10px] px-1.5 py-0.2 rounded font-semibold">
-                        {t('card.visualAlert')}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    PIN: <code className="bg-white px-1 rounded border border-slate-200">{storageService.getDemoPin(p.id)}</code> | 
-                    Recovery: <code className="bg-white px-1 rounded border border-slate-200">{p.recoveryCode}</code> | 
-                    Allergies: {p.drugAllergies.length ? p.drugAllergies.join(', ') : 'None'}
-                  </div>
-                </div>
-
-                <Link
-                  to={`/card?patientId=${p.id}`}
-                  className="px-2.5 py-1 bg-white hover:bg-sky-50 text-sky-700 border border-slate-200 rounded-lg text-xs font-semibold shrink-0"
-                >
-                  {t('home.viewCard')}
-                </Link>
+        {showAboutSection && (
+          <div className="p-6 border-t border-slate-200 bg-slate-50/50 space-y-6 text-xs text-slate-700 leading-relaxed">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="space-y-2">
+                <h4 className="font-bold text-slate-900 uppercase tracking-wider text-[11px]">
+                  1. The 2036 Healthcare Problem
+                </h4>
+                <p>
+                  By 2036, India's population aged 60+ will reach approximately <strong>22.7 crore</strong> (~15% of the total populace). Over 65% suffer from multiple chronic comorbidities (diabetes, hypertension, osteoarthritis) requiring recurring diagnostics across dispersed healthcare facilities.
+                </p>
+                <p className="text-slate-500">
+                  Patients routinely carry physical paper reports or forget prior dates, leading to unnecessary repeat MRI, CT, and blood tests that waste out-of-pocket savings and strain clinical capacity.
+                </p>
               </div>
-            ))}
-          </div>
-        </div>
 
-        {/* Participating Hospitals */}
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-slate-900 flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-emerald-600" />
-              <span>{t('home.bundledHospitalsTitle')}</span>
-            </h3>
-            <span className="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-medium">
-              Offline Verification
-            </span>
-          </div>
-
-          <div className="space-y-2.5 text-xs">
-            {HOSPITALS.map((h) => (
-              <div
-                key={h.id}
-                className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="font-bold text-slate-900 flex items-center gap-2">
-                    <span>{h.name}</span>
-                    <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">
-                      {h.type}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    ID: {h.id} • Key: {h.publicKeyJwk.crv} (ECDSA P-256)
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 text-emerald-700 font-semibold text-xs shrink-0">
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Public Key Bundled</span>
-                </div>
+              <div className="space-y-2">
+                <h4 className="font-bold text-slate-900 uppercase tracking-wider text-[11px]">
+                  2. Verifiable Receipts (Zero Data Sharing)
+                </h4>
+                <p>
+                  Instead of centralizing medical dossiers, hospitals issue small <strong>cryptographically signed receipts</strong> (ECDSA P-256) directly onto the patient's Health Card.
+                </p>
+                <p>
+                  Receipts contain: test code, category, date, issuing hospital, report hash, and digital signature. The doctor's terminal verifies receipts offline in the browser and warns if an equivalent recent test exists.
+                </p>
               </div>
-            ))}
+
+              <div className="space-y-2">
+                <h4 className="font-bold text-slate-900 uppercase tracking-wider text-[11px]">
+                  3. In-Memory Privacy Model
+                </h4>
+                <p>
+                  Central databases store <strong>ONLY AES-GCM ciphertext</strong>. Full medical records decrypt strictly in-memory when the patient taps their card and enters a 6-digit PIN.
+                </p>
+                <p>
+                  Sessions automatically re-lock after 10 minutes or on route departure, instantly destroying all decrypted clinical memory.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between text-[11px] text-slate-400">
+              <span>CareReceipt • Hackathon prototype (BUILD 2036, TiE Global Summit)</span>
+              <span>Synthetic data demonstration. Not a certified medical device.</span>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

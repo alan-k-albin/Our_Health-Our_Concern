@@ -101,12 +101,24 @@ export const DoctorConsole: React.FC = () => {
   const durationDays = 5;
   const purpose = 'Clinical indication';
 
+  // Demo Mode toggle state
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(() => {
+    const saved = localStorage.getItem('carereceipt_demo_mode');
+    return saved !== null ? saved === 'true' : true;
+  });
+
   const sessionTimerRef = useRef<NodeJS.Timeout | null>(null);
   const activePatientRef = useRef<Patient | null>(null);
   activePatientRef.current = activePatient;
 
   // 1. Initial Load & Subscriptions
   useEffect(() => {
+    const demoHandler = () => {
+      const saved = localStorage.getItem('carereceipt_demo_mode');
+      setIsDemoMode(saved !== null ? saved === 'true' : true);
+    };
+    window.addEventListener('carereceipt_demo_mode_changed', demoHandler);
+
     storageService.initStorage().then(() => {
       setPatients(storageService.getPatients());
     });
@@ -144,6 +156,7 @@ export const DoctorConsole: React.FC = () => {
     return () => {
       unsub();
       unsubReceipts();
+      window.removeEventListener('carereceipt_demo_mode_changed', demoHandler);
       if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
     };
   }, []);
@@ -1107,10 +1120,18 @@ export const DoctorConsole: React.FC = () => {
               The patient must enter their 6-digit PIN to unwrap their ECDH private key and decrypt clinical records in memory.
             </p>
 
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-              <span className="text-slate-500">Demo PIN for {activePatient.name}: </span>
-              <strong className="font-mono text-indigo-700">{storageService.getDemoPin(activePatient.id)}</strong>
-            </div>
+            {isDemoMode && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs flex justify-between items-center text-amber-950">
+                <span>Demo PIN hint ({activePatient.name}):</span>
+                <button
+                  type="button"
+                  onClick={() => setPinInput(storageService.getDemoPin(activePatient.id))}
+                  className="font-mono font-bold text-amber-900 underline hover:text-black"
+                >
+                  Auto-fill {storageService.getDemoPin(activePatient.id)}
+                </button>
+              </div>
+            )}
 
             {pinError && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">

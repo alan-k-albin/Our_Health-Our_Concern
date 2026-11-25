@@ -42,6 +42,7 @@ import {
   Patient, 
   TestReceipt, 
   DecryptedRecordPayload, 
+  Prescription,
   PrescriptionItem, 
   AIBriefResponse 
 } from '../types';
@@ -428,8 +429,19 @@ export const DoctorConsole: React.FC = () => {
 
     setPrescriptions((prev) => [...prev, newPrescription]);
 
-    // Send order to Pharmacy queue
+    // Send order to Pharmacy queue & storage
     if (activePatient) {
+      const fullRx: Prescription = {
+        id: `RX-DOC-${Date.now()}`,
+        patientId: activePatient.id,
+        patientName: activePatient.name,
+        doctorName: 'Dr. Rajesh Pillai (Chief OPD Consultant)',
+        date: new Date().toISOString(),
+        items: [newPrescription],
+        dispensed: false,
+      };
+      storageService.addPrescription(fullRx);
+
       const pharmacyTicket: QueueItem = {
         id: `Q-PHARM-${Date.now()}`,
         tokenNumber: `PHM-${Math.floor(100 + Math.random() * 900)}`,

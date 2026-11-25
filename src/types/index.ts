@@ -146,6 +146,7 @@ export interface PrescriptionItem {
   };
   durationDays: number;
   stockAvailable: boolean;
+  substituteNote?: string;
 }
 
 export interface Prescription {
@@ -157,6 +158,7 @@ export interface Prescription {
   items: PrescriptionItem[];
   dispensed: boolean;
   dispensedAt?: string;
+  pharmacistName?: string;
 }
 
 export interface AuditLogEntry {

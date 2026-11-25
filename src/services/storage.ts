@@ -1,5 +1,6 @@
-import { Patient, TestReceipt, EncryptedRecord, QueueItem, CardDeviceStore } from '../types';
+import { Patient, TestReceipt, EncryptedRecord, QueueItem, CardDeviceStore, Prescription } from '../types';
 import { generateCryptographicSeed, DEMO_PINS } from '../crypto/seedGenerator';
+import { SEED_PRESCRIPTIONS } from '../config/seedPrescriptions';
 import { db, isConnected } from './firebase';
 import { 
   collection, 
@@ -15,6 +16,7 @@ const STORAGE_KEYS = {
   RECEIPTS: 'carereceipt_receipts',
   RECORDS: 'carereceipt_records',
   QUEUE: 'carereceipt_queue',
+  PRESCRIPTIONS: 'carereceipt_prescriptions',
   INITIALIZED: 'carereceipt_initialized_crypto_v1',
   CARD_PREFIX: 'carereceipt_card_',
 };
@@ -57,6 +59,7 @@ class StorageService {
           localStorage.setItem(STORAGE_KEYS.RECEIPTS, JSON.stringify(seed.receipts));
           localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(seed.records));
           localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(seed.queue));
+          localStorage.setItem(STORAGE_KEYS.PRESCRIPTIONS, JSON.stringify(SEED_PRESCRIPTIONS));
           localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
 
           // 2. Physical Card Stores (stored strictly in card-only device keys)
@@ -286,6 +289,58 @@ class StorageService {
     set.add(callback);
 
     callback(this.getReceipts());
+
+    return () => {
+      set.delete(callback);
+    };
+  }
+
+  // Prescriptions
+  public getPrescriptions(patientId?: string): Prescription[] {
+    const raw = localStorage.getItem(STORAGE_KEYS.PRESCRIPTIONS);
+    const all: Prescription[] = raw ? JSON.parse(raw) : [];
+    if (patientId) {
+      return all.filter((p) => p.patientId === patientId);
+    }
+    return all;
+  }
+
+  public addPrescription(prescription: Prescription): void {
+    const existing = this.getPrescriptions();
+    const updated = [prescription, ...existing.filter((p) => p.id !== prescription.id)];
+    localStorage.setItem(STORAGE_KEYS.PRESCRIPTIONS, JSON.stringify(updated));
+    this.broadcast(STORAGE_KEYS.PRESCRIPTIONS, updated);
+  }
+
+  public updatePrescriptionStatus(
+    id: string, 
+    dispensed: boolean, 
+    pharmacistName?: string
+  ): void {
+    const existing = this.getPrescriptions();
+    const updated = existing.map((p) =>
+      p.id === id
+        ? {
+            ...p,
+            dispensed,
+            dispensedAt: dispensed ? new Date().toISOString() : undefined,
+            pharmacistName: pharmacistName || p.pharmacistName,
+          }
+        : p
+    );
+    localStorage.setItem(STORAGE_KEYS.PRESCRIPTIONS, JSON.stringify(updated));
+    this.broadcast(STORAGE_KEYS.PRESCRIPTIONS, updated);
+  }
+
+  public subscribeToPrescriptions(callback: (prescriptions: Prescription[]) => void): () => void {
+    const key = STORAGE_KEYS.PRESCRIPTIONS;
+    if (!this.listeners.has(key)) {
+      this.listeners.set(key, new Set());
+    }
+    const set = this.listeners.get(key)!;
+    set.add(callback);
+
+    callback(this.getPrescriptions());
 
     return () => {
       set.delete(callback);

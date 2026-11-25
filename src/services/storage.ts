@@ -68,20 +68,9 @@ class StorageService {
             );
           }
 
-          // Sync to Firestore if available
+          // Sync to Firestore in background without blocking local initialization
           if (isConnected && db) {
-            for (const p of seed.patients) {
-              await setDoc(doc(db, 'patients', p.id), p, { merge: true });
-            }
-            for (const r of seed.receipts) {
-              await setDoc(doc(db, 'receipts', r.receiptId), r, { merge: true });
-            }
-            for (const rec of seed.records) {
-              await setDoc(doc(db, 'records', rec.recordId), rec, { merge: true });
-            }
-            for (const q of seed.queue) {
-              await setDoc(doc(db, 'queue', q.id), q, { merge: true });
-            }
+            this.syncSeedToFirestore(seed);
           }
 
           this.broadcast(STORAGE_KEYS.PATIENTS, seed.patients);
@@ -96,6 +85,26 @@ class StorageService {
       })();
 
       return this.isInitializing;
+    }
+  }
+
+  private async syncSeedToFirestore(seed: { patients: Patient[]; receipts: TestReceipt[]; records: EncryptedRecord[]; queue: QueueItem[] }) {
+    if (!db) return;
+    try {
+      for (const p of seed.patients) {
+        setDoc(doc(db, 'patients', p.id), p, { merge: true }).catch(() => {});
+      }
+      for (const r of seed.receipts) {
+        setDoc(doc(db, 'receipts', r.receiptId), r, { merge: true }).catch(() => {});
+      }
+      for (const rec of seed.records) {
+        setDoc(doc(db, 'records', rec.recordId), rec, { merge: true }).catch(() => {});
+      }
+      for (const q of seed.queue) {
+        setDoc(doc(db, 'queue', q.id), q, { merge: true }).catch(() => {});
+      }
+    } catch {
+      // Ignore background sync errors in offline mode
     }
   }
 

@@ -22,8 +22,11 @@ let db: Firestore | null = null;
 let auth: Auth | null = null;
 let isConnected = false;
 
-// Check if credentials are valid and not default placeholder
+// Check if credentials are valid and not default placeholder, and not in test runner
+const isTestMode = import.meta.env.MODE === 'test' || typeof process !== 'undefined' && Boolean(process.env.VITEST);
+
 const hasValidConfig = 
+  !isTestMode &&
   typeof firebaseConfig.apiKey === 'string' && 
   firebaseConfig.apiKey.length > 10 &&
   !firebaseConfig.apiKey.includes('Placeholder') &&

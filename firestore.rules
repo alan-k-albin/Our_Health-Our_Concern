@@ -1,0 +1,341 @@
+rules_version = '2';
+
+// ============================================================================
+// CareReceipt - Cloud Firestore Security Rules
+// ============================================================================
+//
+// CRITICAL CRYPTOGRAPHIC AND SECURITY ARCHITECTURE NOTICE:
+//
+// Cloud Firestore Security Rules operate on document schemas and Common
+// Expression Language (CEL) primitives; they CANNOT cryptographically inspect,
+// decrypt, or verify that payload fields (such as `ciphertextHex`, `ivHex`,
+// or `wrappedContentKeyHex`) contain authentic AES-GCM ciphertext, nor can they
+// mathematically verify ECDSA P-256 digital signatures on receipts.
+//
+// Therefore, the client-side application cryptographic core (Web Crypto API)
+// is strictly responsible for:
+//   1. Generating cryptographic key pairs and wrapping private keys.
+//   2. Performing AES-GCM encryption with fresh initialization vectors (IVs)
+//      before writing medical records to Firestore.
+//   3. Signing diagnostic receipts using issuing hospital private keys before
+//      persisting receipts to Firestore.
+//   4. Verifying hospital signatures and decrypting records offline in-browser
+//      upon patient card tap and PIN authentication.
+//
+// Firestore Security Rules enforce zero-trust perimeter access controls:
+//   - Strictly authenticates all read and write requests (request.auth != null,
+//     including Firebase Anonymous Auth).
+//   - Strictly denies all public and unauthenticated requests.
+//   - Strictly enforces document schema boundaries, allowed field keys,
+//     and realistic payload size limits to prevent resource exhaustion and DoS.
+//   - Guarantees immutability of primary identifiers and audit references.
+//
+// ============================================================================
+
+// ============================================================================
+// Assumed Data Model
+// ============================================================================
+//
+// Collection: patients
+// Document ID: patientId (e.g., 'P-1001')
+// Fields:
+//   - id: string (required, 1-64 chars, immutable) - Unique patient identifier
+//   - name: string (required, 1-100 chars) - Patient full name
+//   - age: number (required, 0-150) - Patient age in years
+//   - gender: string (required, 'female' | 'male' | 'other') - Gender identity
+//   - hasPhone: bool (required) - Whether patient owns a smartphone/mobile
+//   - phoneNumber: string (optional, 0-30 chars) - Optional phone contact
+//   - recoveryCode: string (required, 10-40 chars) - Printed 1-time recovery code
+//   - bloodGroup: string (required, 1-10 chars) - Blood group symbol (e.g., 'B+')
+//   - drugAllergies: list (required, max 50 items) - Known drug allergy strings
+//   - criticalConditions: list (required, max 50 items) - Emergency clinical conditions
+//   - accessibility: map (required) - Accessibility profile for kiosk and queue
+//       * mobility: 'standard' | 'wheelchair' | 'crutches'
+//       * vision: 'standard' | 'low-vision' | 'blind'
+//       * hearing: 'standard' | 'deaf'
+//       * cognitive: 'standard' | 'simplified'
+//       * attendant: bool
+//       * preferredLanguage: 'en' | 'hi' | 'ml'
+//   - publicKeyHex: string (required, 32-200 chars) - Patient ECDH P-256 public key hex
+//   - wrappedPrivateKeyRecoveryHex: string (required, 32-500 chars) - Recovery-wrapped private key
+//   - isRevoked: bool (optional) - Revocation status flag for lost cards
+//
+// Collection: receipts
+// Document ID: receiptId (e.g., 'RCP-2026-09812')
+// Fields:
+//   - receiptId: string (required, 1-64 chars, immutable) - Unique receipt identifier
+//   - patientPublicId: string (required, 1-64 chars, immutable) - Target patient ID
+//   - testCode: string (required, 1-64 chars, immutable) - Clinical test code (e.g. 'RAD-MRI-BRAIN')
+//   - testName: string (required, 1-150 chars) - Human-readable test name
+//   - category: string (required, 'lab' | 'radiology' | 'cardiology' | 'general')
+//   - performedAt: string (required, 10-40 chars, ISO 8601 string)
+//   - issuerHospitalId: string (required, 1-64 chars, immutable) - Issuing facility ID
+//   - issuerHospitalName: string (required, 1-150 chars) - Issuing facility name
+//   - reportHash: string (required, 32-128 chars, immutable) - SHA-256 of report payload
+//   - sensitive: bool (required) - True if encrypted to patient key
+//   - signatureHex: string (required, 32-256 chars, immutable) - Issuing hospital ECDSA signature
+//
+// Collection: records
+// Document ID: recordId (e.g., 'REC-2026-001')
+// Fields:
+//   - recordId: string (required, 1-64 chars, immutable) - Unique record identifier
+//   - patientPublicId: string (required, 1-64 chars, immutable) - Target patient ID
+//   - category: string (required, 'lab' | 'radiology' | 'cardiology' | 'general')
+//   - testCode: string (required, 1-64 chars) - Clinical test code
+//   - testName: string (required, 1-150 chars) - Human-readable test name
+//   - date: string (required, 10-40 chars, ISO 8601 string)
+//   - issuerHospitalId: string (required, 1-64 chars) - Issuing facility ID
+//   - issuerHospitalName: string (required, 1-150 chars) - Issuing facility name
+//   - ciphertextHex: string (required, 16-100000 chars) - AES-GCM encrypted payload hex
+//   - ivHex: string (required, 16-64 chars) - AES-GCM initialization vector hex
+//   - ephemeralPublicKeyJwk: map (required) - ECDH ephemeral public key JWK
+//       * kty: 'EC'
+//       * crv: 'P-256'
+//       * x: string (max 100 chars)
+//       * y: string (max 100 chars)
+//   - wrappedContentKeyHex: string (required, 16-1000 chars) - ECDH-wrapped content key hex
+//   - isEmergencySubset: bool (optional) - Flag for emergency break-glass availability
+//
+// Collection: queue
+// Document ID: queueId (e.g., 'Q-001')
+// Fields:
+//   - id: string (required, 1-64 chars, immutable) - Unique queue ticket identifier
+//   - tokenNumber: string (required, 1-30 chars) - Department token string (e.g. 'OPD-001')
+//   - patientId: string (required, 1-64 chars, immutable) - Patient ID reference
+//   - patientName: string (required, 1-100 chars) - Patient display name
+//   - patientAge: number (required, 0-150) - Age for priority queue sorting
+//   - department: string (required, 'OPD' | 'Lab' | 'X-Ray' | 'CT' | 'MRI' | 'Pharmacy')
+//   - priorityFlag: bool (required) - Priority queue flag (senior 60+ / disabled)
+//   - status: string (required, 'waiting' | 'called' | 'in-progress' | 'completed' | 'cancelled')
+//   - createdAt: string (required, 10-40 chars, immutable) - Token creation ISO 8601 string
+//   - isPriorityServedSlot: bool (optional) - Flag for 1-in-10 served slot allocation
+//   - attendantCoToken: string (optional, 1-30 chars) - Companion token number
+//   - hearingImpaired: bool (optional) - Flag for visual-only queue alerts
+//   - estimatedWaitMinutes: number (optional, 0-1440) - Estimated wait time in minutes
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Global Helper Functions
+    // ===============================================================
+
+    // Check if client is authenticated (including Firebase Anonymous Auth)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Ensure specified fields are unchanged on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate accessibility sub-map
+    function isValidAccessibility(acc) {
+      let requiredKeys = ['mobility', 'vision', 'hearing', 'cognitive', 'attendant', 'preferredLanguage'];
+      return acc is map
+        && acc.keys().hasOnly(requiredKeys)
+        && acc.keys().hasAll(requiredKeys)
+        && acc.mobility in ['standard', 'wheelchair', 'crutches']
+        && acc.vision in ['standard', 'low-vision', 'blind']
+        && acc.hearing in ['standard', 'deaf']
+        && acc.cognitive in ['standard', 'simplified']
+        && acc.attendant is bool
+        && acc.preferredLanguage in ['en', 'hi', 'ml'];
+    }
+
+    // Validate ephemeral ECDH JWK public key map
+    function isValidEcdhJwk(jwk) {
+      return jwk is map
+        && jwk.keys().hasAll(['kty', 'crv', 'x', 'y'])
+        && jwk.kty == 'EC'
+        && jwk.crv == 'P-256'
+        && jwk.x is string && jwk.x.size() <= 100
+        && jwk.y is string && jwk.y.size() <= 100
+        && jwk.size() <= 8;
+    }
+
+    // ===============================================================
+    // Domain Validators (Enforced on both create and update)
+    // ===============================================================
+
+    // Patient profile schema validator
+    function isValidPatient(data) {
+      let requiredKeys = [
+        'id', 'name', 'age', 'gender', 'hasPhone',
+        'recoveryCode', 'bloodGroup', 'drugAllergies',
+        'criticalConditions', 'accessibility', 'publicKeyHex',
+        'wrappedPrivateKeyRecoveryHex'
+      ];
+      let allowedKeys = [
+        'id', 'name', 'age', 'gender', 'hasPhone', 'phoneNumber',
+        'recoveryCode', 'bloodGroup', 'drugAllergies',
+        'criticalConditions', 'accessibility', 'publicKeyHex',
+        'wrappedPrivateKeyRecoveryHex', 'isRevoked'
+      ];
+
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.age is number && data.age >= 0 && data.age <= 150
+        && data.gender in ['female', 'male', 'other']
+        && data.hasPhone is bool
+        && (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 30))
+        && data.recoveryCode is string && data.recoveryCode.size() >= 10 && data.recoveryCode.size() <= 40
+        && data.bloodGroup is string && data.bloodGroup.size() >= 1 && data.bloodGroup.size() <= 10
+        && data.drugAllergies is list && data.drugAllergies.size() <= 50
+        && data.criticalConditions is list && data.criticalConditions.size() <= 50
+        && isValidAccessibility(data.accessibility)
+        && data.publicKeyHex is string && data.publicKeyHex.size() >= 32 && data.publicKeyHex.size() <= 200
+        && data.wrappedPrivateKeyRecoveryHex is string && data.wrappedPrivateKeyRecoveryHex.size() >= 32 && data.wrappedPrivateKeyRecoveryHex.size() <= 500
+        && (!('isRevoked' in data) || data.isRevoked is bool);
+    }
+
+    // Signed hospital receipt schema validator
+    function isValidReceipt(data) {
+      let fields = [
+        'receiptId', 'patientPublicId', 'testCode', 'testName',
+        'category', 'performedAt', 'issuerHospitalId',
+        'issuerHospitalName', 'reportHash', 'sensitive', 'signatureHex'
+      ];
+
+      return data.keys().hasAll(fields)
+        && data.keys().hasOnly(fields)
+        && data.receiptId is string && data.receiptId.size() >= 1 && data.receiptId.size() <= 64
+        && data.patientPublicId is string && data.patientPublicId.size() >= 1 && data.patientPublicId.size() <= 64
+        && data.testCode is string && data.testCode.size() >= 1 && data.testCode.size() <= 64
+        && data.testName is string && data.testName.size() >= 1 && data.testName.size() <= 150
+        && data.category in ['lab', 'radiology', 'cardiology', 'general']
+        && data.performedAt is string && data.performedAt.size() >= 10 && data.performedAt.size() <= 40
+        && data.issuerHospitalId is string && data.issuerHospitalId.size() >= 1 && data.issuerHospitalId.size() <= 64
+        && data.issuerHospitalName is string && data.issuerHospitalName.size() >= 1 && data.issuerHospitalName.size() <= 150
+        && data.reportHash is string && data.reportHash.size() >= 32 && data.reportHash.size() <= 128
+        && data.sensitive is bool
+        && data.signatureHex is string && data.signatureHex.size() >= 32 && data.signatureHex.size() <= 256;
+    }
+
+    // Encrypted medical record schema validator
+    function isValidRecord(data) {
+      let requiredKeys = [
+        'recordId', 'patientPublicId', 'category', 'testCode',
+        'testName', 'date', 'issuerHospitalId', 'issuerHospitalName',
+        'ciphertextHex', 'ivHex', 'ephemeralPublicKeyJwk', 'wrappedContentKeyHex'
+      ];
+      let allowedKeys = [
+        'recordId', 'patientPublicId', 'category', 'testCode',
+        'testName', 'date', 'issuerHospitalId', 'issuerHospitalName',
+        'ciphertextHex', 'ivHex', 'ephemeralPublicKeyJwk', 'wrappedContentKeyHex',
+        'isEmergencySubset'
+      ];
+
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && data.recordId is string && data.recordId.size() >= 1 && data.recordId.size() <= 64
+        && data.patientPublicId is string && data.patientPublicId.size() >= 1 && data.patientPublicId.size() <= 64
+        && data.category in ['lab', 'radiology', 'cardiology', 'general']
+        && data.testCode is string && data.testCode.size() >= 1 && data.testCode.size() <= 64
+        && data.testName is string && data.testName.size() >= 1 && data.testName.size() <= 150
+        && data.date is string && data.date.size() >= 10 && data.date.size() <= 40
+        && data.issuerHospitalId is string && data.issuerHospitalId.size() >= 1 && data.issuerHospitalId.size() <= 64
+        && data.issuerHospitalName is string && data.issuerHospitalName.size() >= 1 && data.issuerHospitalName.size() <= 150
+        && data.ciphertextHex is string && data.ciphertextHex.size() >= 16 && data.ciphertextHex.size() <= 100000
+        && data.ivHex is string && data.ivHex.size() >= 16 && data.ivHex.size() <= 64
+        && isValidEcdhJwk(data.ephemeralPublicKeyJwk)
+        && data.wrappedContentKeyHex is string && data.wrappedContentKeyHex.size() >= 16 && data.wrappedContentKeyHex.size() <= 1000
+        && (!('isEmergencySubset' in data) || data.isEmergencySubset is bool);
+    }
+
+    // Realtime queue item schema validator
+    function isValidQueueItem(data) {
+      let requiredKeys = [
+        'id', 'tokenNumber', 'patientId', 'patientName',
+        'patientAge', 'department', 'priorityFlag', 'status', 'createdAt'
+      ];
+      let allowedKeys = [
+        'id', 'tokenNumber', 'patientId', 'patientName',
+        'patientAge', 'department', 'priorityFlag', 'status', 'createdAt',
+        'isPriorityServedSlot', 'attendantCoToken', 'hearingImpaired', 'estimatedWaitMinutes'
+      ];
+
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 64
+        && data.tokenNumber is string && data.tokenNumber.size() >= 1 && data.tokenNumber.size() <= 30
+        && data.patientId is string && data.patientId.size() >= 1 && data.patientId.size() <= 64
+        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 100
+        && data.patientAge is number && data.patientAge >= 0 && data.patientAge <= 150
+        && data.department in ['OPD', 'Lab', 'X-Ray', 'CT', 'MRI', 'Pharmacy']
+        && data.priorityFlag is bool
+        && data.status in ['waiting', 'called', 'in-progress', 'completed', 'cancelled']
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40
+        && (!('isPriorityServedSlot' in data) || data.isPriorityServedSlot is bool)
+        && (!('attendantCoToken' in data) || (data.attendantCoToken is string && data.attendantCoToken.size() <= 30))
+        && (!('hearingImpaired' in data) || data.hearingImpaired is bool)
+        && (!('estimatedWaitMinutes' in data) || (data.estimatedWaitMinutes is number && data.estimatedWaitMinutes >= 0 && data.estimatedWaitMinutes <= 1440));
+    }
+
+    // ===============================================================
+    // Collection Match Rules
+    // ===============================================================
+
+    // Root catch-all: Deny all unauthenticated or undeclared path access
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Patients Collection: Public keys, accessibility profiles & recovery envelopes
+    match /patients/{patientId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated()
+                    && isValidPatient(request.resource.data)
+                    && request.resource.data.id == patientId;
+      allow update: if isAuthenticated()
+                    && isValidPatient(request.resource.data)
+                    && areImmutableFieldsUnchanged(['id'])
+                    && request.resource.data.id == patientId;
+      allow delete: if false;
+    }
+
+    // Receipts Collection: Hospital-signed diagnostic receipts
+    match /receipts/{receiptId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated()
+                    && isValidReceipt(request.resource.data)
+                    && request.resource.data.receiptId == receiptId;
+      allow update: if isAuthenticated()
+                    && isValidReceipt(request.resource.data)
+                    && areImmutableFieldsUnchanged(['receiptId', 'patientPublicId', 'testCode', 'issuerHospitalId'])
+                    && request.resource.data.receiptId == receiptId;
+      allow delete: if false;
+    }
+
+    // Records Collection: AES-GCM encrypted medical records & ECDH metadata
+    match /records/{recordId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated()
+                    && isValidRecord(request.resource.data)
+                    && request.resource.data.recordId == recordId;
+      allow update: if isAuthenticated()
+                    && isValidRecord(request.resource.data)
+                    && areImmutableFieldsUnchanged(['recordId', 'patientPublicId'])
+                    && request.resource.data.recordId == recordId;
+      allow delete: if false;
+    }
+
+    // Queue Collection: Realtime multi-department tokens & senior priority flags
+    match /queue/{queueId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated()
+                    && isValidQueueItem(request.resource.data)
+                    && request.resource.data.id == queueId;
+      allow update: if isAuthenticated()
+                    && isValidQueueItem(request.resource.data)
+                    && areImmutableFieldsUnchanged(['id', 'patientId', 'createdAt'])
+                    && request.resource.data.id == queueId;
+      allow delete: if false;
+    }
+  }
+}

@@ -187,7 +187,7 @@ export const AdminProof: React.FC = () => {
               ₹ {impactMetrics.totalRupeesSaved.toLocaleString()}
             </div>
             <p className="text-[11px] opacity-80">
-              Per 1,000 OPD patients (assumes avg ₹2,100 per redundant diagnostic test).
+              Per 1,000 OPD patients (assumption, clinician/economist to validate).
             </p>
           </div>
 
@@ -202,7 +202,7 @@ export const AdminProof: React.FC = () => {
               {impactMetrics.avertedCount} Tests
             </div>
             <p className="text-[11px] opacity-80">
-              ~14% duplicate rate prevented without centralized records.
+              ~14% duplicate rate prevented (assumption, clinician/economist to validate).
             </p>
           </div>
 
@@ -217,7 +217,7 @@ export const AdminProof: React.FC = () => {
               {impactMetrics.radiationDosageAvoidedMsv} mSv
             </div>
             <p className="text-[11px] opacity-80">
-              Cumulative ionizing radiation saved from repeat CT and X-Ray scans.
+              Cumulative ionizing radiation saved (assumption, clinician/economist to validate).
             </p>
           </div>
 

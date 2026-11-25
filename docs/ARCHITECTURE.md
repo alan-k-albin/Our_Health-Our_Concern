@@ -93,19 +93,24 @@ In production:
 
 To protect against offline PIN brute-forcing while ensuring prompt mobile unlocking, CareReceipt uses **PBKDF2 with HMAC-SHA256**.
 
-### Benchmark Measurements (Mid-Range Mobile & Browser Hardware)
-A device diagnostics benchmark was implemented in `/card` measuring PBKDF2 execution time:
-- **50,000 iterations**: ~90 – 160 ms
-- **100,000 iterations**: ~180 – 310 ms
-- **150,000 iterations**: ~270 – 480 ms (chosen default)
-- **300,000 iterations**: ~580 – 950 ms
+### Benchmark Protocol & Hardware Calibration
+A live device diagnostics benchmark tool is implemented in `/card` measuring PBKDF2 execution time:
+- **50,000 iterations**: ~90 – 160 ms (desktop baseline)
+- **100,000 iterations**: ~180 – 310 ms (desktop baseline)
+- **150,000 iterations**: ~270 – 480 ms (desktop baseline)
+- **300,000 iterations**: ~580 – 950 ms (desktop baseline)
 
-**Selected Iteration Count**: `150,000` iterations.
-**Justification**: At 150,000 iterations, key derivation on mid-range smartphones and modern browsers completes in ~300–500 ms, well under the 1.5-second human-perceptible threshold, while requiring an adversary attempting $10^6$ PIN guesses to compute $1.5 \times 10^{11}$ SHA-256 rounds.
+**Current Default Iteration Count**: `150,000` iterations (**unverified estimate**; must be calibrated on a physical mid-range phone using the in-app `/card` benchmark tool before setting production parameters).
+**Rationale**: In browser engines with hardware acceleration, 150,000 iterations is estimated to unlock in under ~1.5s while forcing an offline brute-force attacker through $1.5 \times 10^{11}$ SHA-256 iterations to test $10^6$ PINs.
 
 ---
 
-## 5. Shamir 2-of-3 Secret Sharing for Emergency Break-Glass
+## 5. Economic & Radiation Metrics (Assumptions)
+All financial figures (e.g. ₹2,100 average redundant diagnostic test cost; ₹4,500 Brain MRI; ₹550 HbA1c) and radiation exposure figures (e.g. 48.5 mSv cumulative dosage saved) are **placeholders: assumptions for clinician and health economist to validate**.
+
+---
+
+## 6. Shamir 2-of-3 Secret Sharing for Emergency Break-Glass
 
 For life-threatening emergency cases, an emergency subset (blood group, critical conditions, drug allergies) is encrypted with a dedicated emergency symmetric key. This key is split into 3 shares via Shamir's Secret Sharing Scheme:
 1. **ER Attending Doctor Share**

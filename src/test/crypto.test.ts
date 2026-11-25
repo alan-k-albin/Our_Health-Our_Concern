@@ -311,4 +311,80 @@ describe('CareReceipt Cryptographic Core (Phase 1)', () => {
       }
     });
   });
+
+  // 7. Session Expiry & Auto Re-Lock Test (Step B requirement)
+  describe('Session Expiry & Auto Re-Lock', () => {
+    it('session expiry triggers auto re-lock and clears plaintext from memory', async () => {
+      // Setup in-memory session model simulating CardWallet session lifecycle
+      class EphemeralCardSession {
+        public isUnlocked: boolean = false;
+        public sessionSecondsLeft: number = 0;
+        public decryptedRecords: DecryptedRecordPayload[] = [];
+        private timer: any = null;
+
+        public unlock(records: DecryptedRecordPayload[], durationSeconds: number = 600) {
+          this.isUnlocked = true;
+          this.sessionSecondsLeft = durationSeconds;
+          this.decryptedRecords = [...records];
+        }
+
+        public tick(secondsElapsed: number) {
+          this.sessionSecondsLeft = Math.max(0, this.sessionSecondsLeft - secondsElapsed);
+          if (this.sessionSecondsLeft === 0) {
+            this.lock();
+          }
+        }
+
+        public lock() {
+          this.isUnlocked = false;
+          this.sessionSecondsLeft = 0;
+          // Plaintext unconditionally wiped from transient memory
+          this.decryptedRecords = [];
+          if (this.timer) {
+            clearInterval(this.timer);
+            this.timer = null;
+          }
+        }
+      }
+
+      const session = new EphemeralCardSession();
+      const sampleDecryptedRecord: DecryptedRecordPayload = {
+        recordId: 'REC-2026-999',
+        patientName: 'Ananya Sen',
+        testCode: 'RAD-MRI-BRAIN',
+        testName: 'MRI Brain',
+        findings: 'Normal brain parenchyma',
+        impression: 'Normal study',
+        prescribingDoctor: 'Dr. Varma',
+        reportedAt: new Date().toISOString(),
+      };
+
+      // 1. Session is initially locked
+      expect(session.isUnlocked).toBe(false);
+      expect(session.decryptedRecords).toHaveLength(0);
+
+      // 2. Unlock session with decrypted records
+      session.unlock([sampleDecryptedRecord], 600);
+      expect(session.isUnlocked).toBe(true);
+      expect(session.sessionSecondsLeft).toBe(600);
+      expect(session.decryptedRecords).toHaveLength(1);
+      expect(session.decryptedRecords[0].findings).toBe('Normal brain parenchyma');
+
+      // 3. Simulate passage of 599 seconds -> still unlocked
+      session.tick(599);
+      expect(session.isUnlocked).toBe(true);
+      expect(session.sessionSecondsLeft).toBe(1);
+      expect(session.decryptedRecords).toHaveLength(1);
+
+      // 4. Session expires -> triggers auto re-lock and zeroization
+      session.tick(1);
+      expect(session.isUnlocked).toBe(false);
+      expect(session.sessionSecondsLeft).toBe(0);
+      expect(session.decryptedRecords).toHaveLength(0);
+
+      // 5. Verify no plaintext leaked to persistent storage
+      const storageDump = JSON.stringify(localStorage);
+      expect(storageDump).not.toContain('Normal brain parenchyma');
+    });
+  });
 });

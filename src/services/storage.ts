@@ -1,5 +1,5 @@
-import { Patient, TestReceipt, EncryptedRecord, QueueItem } from '../types';
-import { SEED_PATIENTS, SEED_RECEIPTS, SEED_ENCRYPTED_RECORDS, SEED_QUEUE_ITEMS } from '../data/seedData';
+import { Patient, TestReceipt, EncryptedRecord, QueueItem, CardDeviceStore } from '../types';
+import { generateCryptographicSeed, DEMO_PINS } from '../crypto/seedGenerator';
 import { db, isConnected } from './firebase';
 import { 
   collection, 
@@ -15,14 +15,14 @@ const STORAGE_KEYS = {
   RECEIPTS: 'carereceipt_receipts',
   RECORDS: 'carereceipt_records',
   QUEUE: 'carereceipt_queue',
-  PRESCRIPTIONS: 'carereceipt_prescriptions',
-  AUDIT_LOGS: 'carereceipt_audit_logs',
-  INITIALIZED: 'carereceipt_initialized_v1',
+  INITIALIZED: 'carereceipt_initialized_crypto_v1',
+  CARD_PREFIX: 'carereceipt_card_',
 };
 
 class StorageService {
   private listeners: Map<string, Set<(data: any) => void>> = new Map();
   private broadcastChannel: BroadcastChannel | null = null;
+  private isInitializing: Promise<void> | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -33,51 +33,69 @@ class StorageService {
           this.notifyLocalListeners(key, data);
         };
       } catch {
-        // Fallback if BroadcastChannel is not supported
+        // Fallback
       }
       this.initStorage();
     }
   }
 
-  public initStorage(forceReset = false): void {
+  public async initStorage(forceReset = false): Promise<void> {
     if (typeof window === 'undefined') return;
+
+    if (this.isInitializing && !forceReset) {
+      return this.isInitializing;
+    }
 
     const isInitialized = localStorage.getItem(STORAGE_KEYS.INITIALIZED);
     if (!isInitialized || forceReset) {
-      localStorage.setItem(STORAGE_KEYS.PATIENTS, JSON.stringify(SEED_PATIENTS));
-      localStorage.setItem(STORAGE_KEYS.RECEIPTS, JSON.stringify(SEED_RECEIPTS));
-      localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(SEED_ENCRYPTED_RECORDS));
-      localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(SEED_QUEUE_ITEMS));
-      localStorage.setItem(STORAGE_KEYS.PRESCRIPTIONS, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.AUDIT_LOGS, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
+      this.isInitializing = (async () => {
+        try {
+          const seed = await generateCryptographicSeed();
 
-      // Sync to Firestore if online
-      if (isConnected && db) {
-        this.seedFirestore();
-      }
+          // 1. Central / Firestore storage receives ONLY ciphertext & metadata
+          localStorage.setItem(STORAGE_KEYS.PATIENTS, JSON.stringify(seed.patients));
+          localStorage.setItem(STORAGE_KEYS.RECEIPTS, JSON.stringify(seed.receipts));
+          localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(seed.records));
+          localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(seed.queue));
+          localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
 
-      this.broadcast(STORAGE_KEYS.PATIENTS, SEED_PATIENTS);
-      this.broadcast(STORAGE_KEYS.RECEIPTS, SEED_RECEIPTS);
-      this.broadcast(STORAGE_KEYS.RECORDS, SEED_ENCRYPTED_RECORDS);
-      this.broadcast(STORAGE_KEYS.QUEUE, SEED_QUEUE_ITEMS);
-    }
-  }
+          // 2. Physical Card Stores (stored strictly in card-only device keys)
+          // NEVER sent to Firestore or central storage!
+          for (const [patientId, cardStore] of Object.entries(seed.cardStores)) {
+            localStorage.setItem(
+              `${STORAGE_KEYS.CARD_PREFIX}${patientId}`,
+              JSON.stringify(cardStore)
+            );
+          }
 
-  private async seedFirestore() {
-    if (!db) return;
-    try {
-      for (const p of SEED_PATIENTS) {
-        await setDoc(doc(db, 'patients', p.id), p, { merge: true });
-      }
-      for (const r of SEED_RECEIPTS) {
-        await setDoc(doc(db, 'receipts', r.receiptId), r, { merge: true });
-      }
-      for (const q of SEED_QUEUE_ITEMS) {
-        await setDoc(doc(db, 'queue', q.id), q, { merge: true });
-      }
-    } catch (e) {
-      console.warn('Firestore seeding offline/failed:', e);
+          // Sync to Firestore if available
+          if (isConnected && db) {
+            for (const p of seed.patients) {
+              await setDoc(doc(db, 'patients', p.id), p, { merge: true });
+            }
+            for (const r of seed.receipts) {
+              await setDoc(doc(db, 'receipts', r.receiptId), r, { merge: true });
+            }
+            for (const rec of seed.records) {
+              await setDoc(doc(db, 'records', rec.recordId), rec, { merge: true });
+            }
+            for (const q of seed.queue) {
+              await setDoc(doc(db, 'queue', q.id), q, { merge: true });
+            }
+          }
+
+          this.broadcast(STORAGE_KEYS.PATIENTS, seed.patients);
+          this.broadcast(STORAGE_KEYS.RECEIPTS, seed.receipts);
+          this.broadcast(STORAGE_KEYS.RECORDS, seed.records);
+          this.broadcast(STORAGE_KEYS.QUEUE, seed.queue);
+        } catch (e) {
+          console.error('Error generating cryptographic seed:', e);
+        } finally {
+          this.isInitializing = null;
+        }
+      })();
+
+      return this.isInitializing;
     }
   }
 
@@ -87,7 +105,7 @@ class StorageService {
       try {
         this.broadcastChannel.postMessage({ key, data });
       } catch {
-        // Ignore if channel failed
+        // Ignore
       }
     }
   }
@@ -99,20 +117,33 @@ class StorageService {
     }
   }
 
-  // Patients
+  // Patients (Holds public key and recovery-wrapped copy; NO PIN-wrapped key or card secret)
   public getPatients(): Patient[] {
     const raw = localStorage.getItem(STORAGE_KEYS.PATIENTS);
-    return raw ? JSON.parse(raw) : SEED_PATIENTS;
+    return raw ? JSON.parse(raw) : [];
   }
 
   public getPatient(id: string): Patient | undefined {
     return this.getPatients().find((p) => p.id === id);
   }
 
+  // Card Device Store (Stored strictly on-device for the physical card/wallet)
+  public getCardStore(patientId: string): CardDeviceStore | null {
+    const raw = localStorage.getItem(`${STORAGE_KEYS.CARD_PREFIX}${patientId}`);
+    return raw ? JSON.parse(raw) : null;
+  }
+
+  public saveCardStore(store: CardDeviceStore): void {
+    localStorage.setItem(
+      `${STORAGE_KEYS.CARD_PREFIX}${store.patientId}`,
+      JSON.stringify(store)
+    );
+  }
+
   // Receipts
   public getReceipts(patientPublicId?: string): TestReceipt[] {
     const raw = localStorage.getItem(STORAGE_KEYS.RECEIPTS);
-    const all: TestReceipt[] = raw ? JSON.parse(raw) : SEED_RECEIPTS;
+    const all: TestReceipt[] = raw ? JSON.parse(raw) : [];
     if (patientPublicId) {
       return all.filter((r) => r.patientPublicId === patientPublicId);
     }
@@ -135,7 +166,7 @@ class StorageService {
   // Encrypted Records
   public getEncryptedRecords(patientPublicId?: string): EncryptedRecord[] {
     const raw = localStorage.getItem(STORAGE_KEYS.RECORDS);
-    const all: EncryptedRecord[] = raw ? JSON.parse(raw) : SEED_ENCRYPTED_RECORDS;
+    const all: EncryptedRecord[] = raw ? JSON.parse(raw) : [];
     if (patientPublicId) {
       return all.filter((r) => r.patientPublicId === patientPublicId);
     }
@@ -158,7 +189,7 @@ class StorageService {
   // Queue
   public getQueue(department?: string): QueueItem[] {
     const raw = localStorage.getItem(STORAGE_KEYS.QUEUE);
-    const all: QueueItem[] = raw ? JSON.parse(raw) : SEED_QUEUE_ITEMS;
+    const all: QueueItem[] = raw ? JSON.parse(raw) : [];
     if (department) {
       return all.filter((q) => q.department === department);
     }
@@ -200,10 +231,8 @@ class StorageService {
     const set = this.listeners.get(key)!;
     set.add(callback);
 
-    // Initial emit
     callback(this.getQueue());
 
-    // Connect to Firestore realtime if available
     let unsubscribeFirestore: (() => void) | null = null;
     if (isConnected && db) {
       try {
@@ -216,7 +245,7 @@ class StorageService {
           }
         });
       } catch (e) {
-        console.warn('Firestore realtime queue subscription fallback:', e);
+        console.warn('Firestore realtime queue fallback:', e);
       }
     }
 
@@ -241,8 +270,12 @@ class StorageService {
     };
   }
 
-  public resetDemoData(): void {
-    this.initStorage(true);
+  public async resetDemoData(): Promise<void> {
+    await this.initStorage(true);
+  }
+
+  public getDemoPin(patientId: string): string {
+    return DEMO_PINS[patientId] || '123456';
   }
 }
 

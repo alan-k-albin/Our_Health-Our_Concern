@@ -2,12 +2,8 @@ import { Patient, TestReceipt, EncryptedRecord, QueueItem } from '../types';
 
 /**
  * 5 Synthetic Patients complying strictly with SPEC Section 5 (P0 Item 1)
- * Includes:
- * 1. 70-year-old widow with wheelchair and no phone
- * 2. Low-vision patient (64 yo)
- * 3. Deaf patient (32 yo)
- * 4. Routine diabetic patient
- * 5. Patient with recent Brain MRI from Apex Diagnostics within duplicate window
+ * Central storage holds ONLY public key + recovery-wrapped copy.
+ * The 256-bit card secret and PIN-wrapped keys reside strictly on the card store.
  */
 export const SEED_PATIENTS: Patient[] = [
   {
@@ -17,8 +13,7 @@ export const SEED_PATIENTS: Patient[] = [
     gender: 'female',
     hasPhone: false,
     phoneNumber: undefined,
-    recoveryCode: 'RECV-7829-4103',
-    pin: '1234',
+    recoveryCode: 'RECV-7829-4103-9218',
     bloodGroup: 'B+',
     drugAllergies: ['Penicillin', 'Ceftriaxone'],
     criticalConditions: ['Hypertension', 'Severe Knee Osteoarthritis (Wheelchair Dependent)'],
@@ -31,8 +26,7 @@ export const SEED_PATIENTS: Patient[] = [
       preferredLanguage: 'ml',
     },
     publicKeyHex: '047a8b34c19ef023d8b139ec49b207567848651910efad76512390abcd89ef12781034cba8192837465019283746501928374650192837465019283746501928',
-    wrappedPrivateKeyPinHex: 'e5792b01c345d8172901aefb83495801c876251409381274bcde819237461524351627384950a1b2c3d4e5f60718293a',
-    wrappedPrivateKeyRecoveryHex: '91823746501928374650192837465019a1b2c3d4e5f607182930a1b2c3d4e5f67182930a1b2c3d4e5f607182930a1b2c',
+    wrappedPrivateKeyRecoveryHex: '91823746501928374650192837465019:a1b2c3d4e5f607182930a1b2c3d4e5f6:7182930a1b2c3d4e5f607182930a1b2c',
   },
   {
     id: 'P-1002',
@@ -41,8 +35,7 @@ export const SEED_PATIENTS: Patient[] = [
     gender: 'male',
     hasPhone: true,
     phoneNumber: '+91 98765 43210',
-    recoveryCode: 'RECV-1940-5821',
-    pin: '5678',
+    recoveryCode: 'RECV-1940-5821-6302',
     bloodGroup: 'O+',
     drugAllergies: ['Sulfonamides', 'Aspirin'],
     criticalConditions: ['Type 2 Diabetes Mellitus', 'Advanced Primary Open-Angle Glaucoma'],
@@ -55,8 +48,7 @@ export const SEED_PATIENTS: Patient[] = [
       preferredLanguage: 'hi',
     },
     publicKeyHex: '048b9c45d20fa134e9c240fd50c318678959762021fab887623401bcde90fa23892145dcb9203948576120394857612039485761203948576120394857612039',
-    wrappedPrivateKeyPinHex: 'f6803c12d456e9283012bf0c94506912d987362510492385cdef9203485726354627384950a1b2c3d4e5f60718293a4b',
-    wrappedPrivateKeyRecoveryHex: '02934857612039485761203948576120b2c3d4e5f607182930a1b2c3d4e5f67182930a1b2c3d4e5f607182930a1b2c3d',
+    wrappedPrivateKeyRecoveryHex: '02934857612039485761203948576120:b2c3d4e5f607182930a1b2c3d4e5f671:82930a1b2c3d4e5f607182930a1b2c3d',
   },
   {
     id: 'P-1003',
@@ -65,8 +57,7 @@ export const SEED_PATIENTS: Patient[] = [
     gender: 'female',
     hasPhone: true,
     phoneNumber: '+91 94470 12345',
-    recoveryCode: 'RECV-8302-6174',
-    pin: '4321',
+    recoveryCode: 'RECV-8302-6174-5510',
     bloodGroup: 'A+',
     drugAllergies: [],
     criticalConditions: ['Congenital Profound Sensorineural Hearing Loss'],
@@ -79,8 +70,7 @@ export const SEED_PATIENTS: Patient[] = [
       preferredLanguage: 'en',
     },
     publicKeyHex: '049cad56e310b245fac3510e61d4297890608731320bc998734512cdef010b34903256edca314059687231405968723140596872314059687231405968723140',
-    wrappedPrivateKeyPinHex: '07914d23e567f0394123c01da5617023ea98473621503496def003145968374657384950a1b2c3d4e5f60718293a4b5c',
-    wrappedPrivateKeyRecoveryHex: '13045968723140596872314059687231c3d4e5f607182930a1b2c3d4e5f67182930a1b2c3d4e5f607182930a1b2c3d4e',
+    wrappedPrivateKeyRecoveryHex: '13045968723140596872314059687231:c3d4e5f607182930a1b2c3d4e5f67182:930a1b2c3d4e5f607182930a1b2c3d4e',
   },
   {
     id: 'P-1004',
@@ -89,8 +79,7 @@ export const SEED_PATIENTS: Patient[] = [
     gender: 'male',
     hasPhone: true,
     phoneNumber: '+91 98950 55443',
-    recoveryCode: 'RECV-3195-7482',
-    pin: '9988',
+    recoveryCode: 'RECV-3195-7482-1144',
     bloodGroup: 'O-',
     drugAllergies: ['NSAIDs (Ibuprofen, Diclofenac)'],
     criticalConditions: ['Poorly Controlled Type 2 Diabetes', 'Microalbuminuria'],
@@ -103,8 +92,7 @@ export const SEED_PATIENTS: Patient[] = [
       preferredLanguage: 'hi',
     },
     publicKeyHex: '04adbe67f421c3560bd4621f72e5308901719842431cd009845623def0121c45014367fedb425160798342516079834251607983425160798342516079834251',
-    wrappedPrivateKeyPinHex: '18025e34f67801405234d12eb6728134fb09584732614507ef01142560794857684950a1b2c3d4e5f60718293a4b5c6d',
-    wrappedPrivateKeyRecoveryHex: '24156079834251607983425160798342d4e5f607182930a1b2c3d4e5f67182930a1b2c3d4e5f607182930a1b2c3d4e5f',
+    wrappedPrivateKeyRecoveryHex: '24156079834251607983425160798342:d4e5f607182930a1b2c3d4e5f6718293:0a1b2c3d4e5f607182930a1b2c3d4e5f',
   },
   {
     id: 'P-1005',
@@ -113,8 +101,7 @@ export const SEED_PATIENTS: Patient[] = [
     gender: 'female',
     hasPhone: true,
     phoneNumber: '+91 97451 99881',
-    recoveryCode: 'RECV-4819-2035',
-    pin: '2026',
+    recoveryCode: 'RECV-4819-2035-7788',
     bloodGroup: 'AB+',
     drugAllergies: [],
     criticalConditions: ['Chronic Tension & Migraine Headaches'],
@@ -127,24 +114,18 @@ export const SEED_PATIENTS: Patient[] = [
       preferredLanguage: 'en',
     },
     publicKeyHex: '04be0f780532d4671ce5732083f6419012820953542de110956734ef01232d561254780fec536271809453627180945362718094536271809453627180945362',
-    wrappedPrivateKeyPinHex: '29136f45078912516345e23fc78392450c1a695843725618f0122536718059687950a1b2c3d4e5f60718293a4b5c6d7e',
-    wrappedPrivateKeyRecoveryHex: '35267180945362718094536271809453e5f607182930a1b2c3d4e5f67182930a1b2c3d4e5f607182930a1b2c3d4e5f60',
+    wrappedPrivateKeyRecoveryHex: '35267180945362718094536271809453:e5f607182930a1b2c3d4e5f67182930a:1b2c3d4e5f607182930a1b2c3d4e5f60',
   },
 ];
 
-/**
- * Seeded Signed Receipts
- * Note: Ananya Sen (P-1005) has a signed MRI Brain receipt issued 12 days ago
- * by LAB-APEX-03. This triggers the hero duplicate warning when Doctor orders MRI Brain!
- */
 export const SEED_RECEIPTS: TestReceipt[] = [
   {
     receiptId: 'RCP-2026-09812',
-    patientPublicId: 'P-1005', // Ananya Sen
+    patientPublicId: 'P-1005',
     testCode: 'RAD-MRI-BRAIN',
     testName: 'MRI Brain (Plain / Contrast)',
     category: 'radiology',
-    performedAt: new Date(Date.now() - 12 * 24 * 60 * 60 * 1000).toISOString(), // 12 days ago
+    performedAt: new Date(Date.now() - 12 * 24 * 60 * 60 * 1000).toISOString(),
     issuerHospitalId: 'LAB-APEX-03',
     issuerHospitalName: 'Apex Diagnostic & Imaging Centre',
     reportHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
@@ -153,11 +134,11 @@ export const SEED_RECEIPTS: TestReceipt[] = [
   },
   {
     receiptId: 'RCP-2026-08144',
-    patientPublicId: 'P-1004', // Rajesh Kumar
+    patientPublicId: 'P-1004',
     testCode: 'LAB-HBA1C',
     testName: 'Glycated Hemoglobin (HbA1c)',
     category: 'lab',
-    performedAt: new Date(Date.now() - 35 * 24 * 60 * 60 * 1000).toISOString(), // 35 days ago
+    performedAt: new Date(Date.now() - 35 * 24 * 60 * 60 * 1000).toISOString(),
     issuerHospitalId: 'HOSP-TALUK-02',
     issuerHospitalName: 'Taluk Headquarters Hospital',
     reportHash: '2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae',
@@ -166,11 +147,11 @@ export const SEED_RECEIPTS: TestReceipt[] = [
   },
   {
     receiptId: 'RCP-2026-07730',
-    patientPublicId: 'P-1001', // Kalyani Amma
+    patientPublicId: 'P-1001',
     testCode: 'RAD-XRAY-CHEST',
     testName: 'Chest X-Ray PA View',
     category: 'radiology',
-    performedAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString(), // 40 days ago (expired recency window > 14 days)
+    performedAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString(),
     issuerHospitalId: 'HOSP-DIST-01',
     issuerHospitalName: 'District General Hospital',
     reportHash: 'fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9',
@@ -179,7 +160,7 @@ export const SEED_RECEIPTS: TestReceipt[] = [
   },
   {
     receiptId: 'RCP-2026-06519',
-    patientPublicId: 'P-1002', // Ramesh Verma
+    patientPublicId: 'P-1002',
     testCode: 'LAB-LIPID-PROFILE',
     testName: 'Fasting Lipid Profile',
     category: 'lab',
@@ -192,11 +173,6 @@ export const SEED_RECEIPTS: TestReceipt[] = [
   },
 ];
 
-/**
- * Seeded Encrypted Records
- * Firestore stores ONLY ciphertext + metadata (Section 4 & 5.1).
- * When decrypted with patient PIN/key, yields structured clinical observations.
- */
 export const SEED_ENCRYPTED_RECORDS: EncryptedRecord[] = [
   {
     recordId: 'REC-2026-001',
@@ -258,29 +234,25 @@ export const SEED_ENCRYPTED_RECORDS: EncryptedRecord[] = [
   },
 ];
 
-/**
- * Seeded Live Smart Queue items
- * Demonstrates OPD, Lab, X-Ray, CT, MRI queues and priority handling
- */
 export const SEED_QUEUE_ITEMS: QueueItem[] = [
   {
     id: 'Q-001',
     tokenNumber: 'OPD-001',
-    patientId: 'P-1001', // Kalyani Amma (70 yo, wheelchair)
+    patientId: 'P-1001',
     patientName: 'Kalyani Amma',
     patientAge: 70,
     department: 'OPD',
-    priorityFlag: true, // Priority 60+ / wheelchair
+    priorityFlag: true,
     isPriorityServedSlot: true,
     status: 'waiting',
-    attendantCoToken: 'OPD-001-A', // Companion token
+    attendantCoToken: 'OPD-001-A',
     createdAt: new Date(Date.now() - 25 * 60 * 1000).toISOString(),
     estimatedWaitMinutes: 5,
   },
   {
     id: 'Q-002',
     tokenNumber: 'OPD-002',
-    patientId: 'P-1002', // Ramesh Verma (64 yo, low-vision)
+    patientId: 'P-1002',
     patientName: 'Ramesh Verma',
     patientAge: 64,
     department: 'OPD',
@@ -293,11 +265,11 @@ export const SEED_QUEUE_ITEMS: QueueItem[] = [
   {
     id: 'Q-003',
     tokenNumber: 'OPD-003',
-    patientId: 'P-1003', // Priya Nair (32 yo, deaf)
+    patientId: 'P-1003',
     patientName: 'Priya Nair',
     patientAge: 32,
     department: 'OPD',
-    priorityFlag: true, // Disability priority
+    priorityFlag: true,
     hearingImpaired: true,
     status: 'waiting',
     createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
@@ -306,7 +278,7 @@ export const SEED_QUEUE_ITEMS: QueueItem[] = [
   {
     id: 'Q-004',
     tokenNumber: 'OPD-004',
-    patientId: 'P-1005', // Ananya Sen (28 yo)
+    patientId: 'P-1005',
     patientName: 'Ananya Sen',
     patientAge: 28,
     department: 'OPD',
@@ -318,7 +290,7 @@ export const SEED_QUEUE_ITEMS: QueueItem[] = [
   {
     id: 'Q-005',
     tokenNumber: 'OPD-005',
-    patientId: 'P-1004', // Rajesh Kumar (45 yo)
+    patientId: 'P-1004',
     patientName: 'Rajesh Kumar',
     patientAge: 45,
     department: 'OPD',

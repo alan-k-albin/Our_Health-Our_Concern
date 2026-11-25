@@ -16,16 +16,23 @@ export interface Patient {
   gender: 'female' | 'male' | 'other';
   hasPhone: boolean;
   phoneNumber?: string;
-  recoveryCode: string; // Printed 1-time recovery code (e.g. "RECV-7829-4103")
-  pin: string; // For demo unlocks, e.g. "1234"
+  recoveryCode: string; // Printed 1-time recovery code (e.g. "RECV-7829-4103-9218")
   bloodGroup: string;
   drugAllergies: string[];
   criticalConditions: string[];
   accessibility: AccessibilityProfile;
   publicKeyHex: string;
-  wrappedPrivateKeyPinHex: string; // Private key wrapped by PIN-derived key
-  wrappedPrivateKeyRecoveryHex: string; // Private key wrapped by Recovery-derived key
+  wrappedPrivateKeyRecoveryHex: string; // Server/central storage holds ONLY recovery-wrapped copy
   isRevoked?: boolean;
+}
+
+export interface CardDeviceStore {
+  patientId: string;
+  cardSecretHex: string; // 256-bit random secret stored ONLY on physical card/local device
+  wrappedPrivateKeyPinHex: string; // Private key wrapped by PIN + cardSecret key
+  saltHex: string; // Salt for PBKDF2
+  iterations: number; // Configured iterations for PBKDF2
+  updatedAt: string;
 }
 
 export interface Hospital {
@@ -36,7 +43,6 @@ export interface Hospital {
   location: string;
   contactNumber: string;
   publicKeyJwk: JsonWebKey;
-  privateKeyJwk?: JsonWebKey; // Provided for synthetic signing in demo
 }
 
 export type TestCategory = 'lab' | 'radiology' | 'cardiology' | 'general';

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { SEED_PATIENTS } from '../data/seedData';
 import { HOSPITALS } from '../config/hospitals';
+import { storageService } from '../services/storage';
 
 export const Home: React.FC = () => {
 
@@ -256,7 +257,7 @@ export const Home: React.FC = () => {
                     )}
                   </div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
-                    PIN: <code className="bg-white px-1 rounded border border-slate-200">{p.pin}</code> | 
+                    PIN: <code className="bg-white px-1 rounded border border-slate-200">{storageService.getDemoPin(p.id)}</code> | 
                     Recovery: <code className="bg-white px-1 rounded border border-slate-200">{p.recoveryCode}</code> | 
                     Allergies: {p.drugAllergies.length ? p.drugAllergies.join(', ') : 'None'}
                   </div>

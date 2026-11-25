@@ -128,3 +128,47 @@ CareReceipt uses the [`shamir-secret-sharing`](https://github.com/privy-io/shami
 
 > [!NOTE]
 > **Audit Re-verification Notice**: While `shamir-secret-sharing` has been audited by Cure53 and Zellic, the reports should be re-verified and independently audited against the target deployment environment before any production clinical deployment.
+
+
+---
+
+## 7. Smart Queue Architecture & Demographic Metadata Threat Analysis
+
+### Queue Data Model & Privacy Constraints
+To uphold the zero-central-plaintext principle, queue documents stored in Firestore and local broadcast storage contain **strictly minimal scheduling metadata**:
+- `id`: Opaque queue identifier (e.g. `Q-1700000000000-123`)
+- `tokenNumber`: Sequential ticket identifier (e.g. `OPD-004`)
+- `patientPublicId`: Opaque patient identifier (e.g. `P-1001`)
+- `department`: Service department (`OPD`, `Lab`, `X-Ray`, etc.)
+- `priorityFlag`: Boolean indicating eligibility for 1-in-10 priority interleaving
+- `alertMode`: Alert modality preference (`'audio' | 'visual'`)
+- `status`: Lifecycle state (`'waiting' | 'called' | 'in-progress' | 'completed' | 'cancelled'`)
+- `createdAt`: ISO timestamp for FIFO ordering
+- `attendantCoToken`: Optional paired ticket for accompanying caregiver (e.g. `OPD-004-A`)
+
+> [!IMPORTANT]
+> **Zero Clinical Vocabulary in Queue**:
+> Queue documents never store patient names, ages, diagnoses, medical test types, or clinical disability descriptions.
+
+### Threat Model: Limited Demographic Metadata Leakage
+While the queue eliminates clinical diagnoses, honest threat modeling requires acknowledging that queue metadata carries two privacy-relevant demographic signals:
+1. **Age / Mobility Disclosure (`priorityFlag`)**: An observer with read access to the queue store or broadcast channel can infer that the ticket bearer is either an elderly citizen (aged 60+) or relies on wheelchair/mobility support.
+2. **Sensory Impairment Disclosure (`alertMode: 'visual'`)**: An observer can infer that the ticket holder is deaf, hard-of-hearing, or has sensory accessibility needs because their ticket requests visual-only alerting without audio dependency.
+
+**Design Justification & Trade-Off**:
+This minimal metadata leakage is an intentional, carefully considered engineering trade-off:
+- The hospital kiosk and queue display must compute the 1-in-10 scheduling slot and trigger the appropriate accessible notification modality **before** the patient arrives at the consultation room and before they tap their card and enter their PIN.
+- Requiring full card unlock at the self-service kiosk to compute queue position would violate the core security rule that patient keys and PINs are **never** entered into public kiosk terminals.
+
+### 1-in-10 Priority Interleaving Algorithm
+To prevent general queue starvation while upholding humanitarian priority for vulnerable populations:
+1. Every 10th slot served (`(servedCount + 1) % 10 === 0`) is allocated to the longest-waiting priority patient (`priorityFlag: true`).
+2. If no priority patient is waiting when a 10th slot arrives, the algorithm **does not starve or stall**: it gracefully falls back to normal FIFO.
+3. On non-10th slots, standard FIFO ordering by `createdAt` applies.
+4. Attendant co-tokens travel with the patient and are called together under the same token.
+
+### 5-Tokens-Ahead Accessible Alerting
+When a patient's token is calculated to be $\le 5$ slots ahead:
+- **Visual Alert Mode (`alertMode: 'visual'`)**: Pulses an ultra high-contrast flashing banner with prominent yellow/black contrast on the kiosk and card screen. Zero audio dependency.
+- **Audio Alert Mode (`alertMode: 'audio'`)**: Synthesizes a gentle two-tone chime via the in-browser Web Audio API (no external MP3/WAV requests) and invokes the device haptic vibration API.
+- Alerts fire exactly once per patient per queue cycle to prevent repetitive notification spam.

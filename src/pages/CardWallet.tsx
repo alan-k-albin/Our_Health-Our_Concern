@@ -32,7 +32,8 @@ import {
   bytesToHex
 } from '../crypto/core';
 import { HOSPITAL_REGISTRY } from '../config/hospitals';
-import { Patient, TestReceipt, DecryptedRecordPayload } from '../types';
+import { Patient, TestReceipt, DecryptedRecordPayload, QueueItem } from '../types';
+import { QueueAlertBanner } from '../components/queue/QueueAlertBanner';
 
 export const CardWallet: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -67,8 +68,24 @@ export const CardWallet: React.FC = () => {
   const [benchmarkLogs, setBenchmarkLogs] = useState<{ iterations: number; elapsedMs: number }[]>([]);
   const [isBenchmarking, setIsBenchmarking] = useState<boolean>(false);
 
+  // Queue state for 5-tokens-ahead alert
+  const [allQueue, setAllQueue] = useState<QueueItem[]>([]);
+  const [activeQueueItem, setActiveQueueItem] = useState<QueueItem | null>(null);
+
   // Ref to hold unmounted cleanup
   const sessionTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Queue Subscription
+  useEffect(() => {
+    const unsub = storageService.subscribeToQueue((items) => {
+      setAllQueue(items);
+      if (activePatient) {
+        const item = items.find((q) => q.patientPublicId === activePatient.id && q.status === 'waiting');
+        setActiveQueueItem(item || null);
+      }
+    });
+    return unsub;
+  }, [activePatient]);
 
   // 1. Initial Load & Subscriptions
   useEffect(() => {
@@ -401,6 +418,17 @@ export const CardWallet: React.FC = () => {
           })}
         </div>
       </div>
+
+      {/* Active Queue Token & 5-Tokens-Ahead Alert Modality */}
+      {activeQueueItem && (
+        <QueueAlertBanner
+          userTokenNumber={activeQueueItem.tokenNumber}
+          queue={allQueue}
+          servedCount={0}
+          alertMode={activeQueueItem.alertMode}
+          department={activeQueueItem.department}
+        />
+      )}
 
       {/* Main Card Graphic & Actions Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

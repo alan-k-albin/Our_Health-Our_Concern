@@ -73,7 +73,7 @@ describe('Seed Data Integrity (P0 Item 1)', () => {
   });
 
   it('should ensure priority queue has wheelchair senior patient prioritized', () => {
-    const priorityItem = SEED_QUEUE_ITEMS.find((q) => q.patientId === 'P-1001');
+    const priorityItem = SEED_QUEUE_ITEMS.find((q) => q.patientPublicId === 'P-1001');
     expect(priorityItem).toBeDefined();
     expect(priorityItem?.priorityFlag).toBe(true);
     expect(priorityItem?.attendantCoToken).toBeDefined();

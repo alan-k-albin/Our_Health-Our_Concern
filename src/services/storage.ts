@@ -136,6 +136,19 @@ class StorageService {
     return this.getPatients().find((p) => p.id === id);
   }
 
+  public addPatient(patient: Patient): void {
+    const patients = this.getPatients();
+    const updated = [...patients.filter((p) => p.id !== patient.id), patient];
+    localStorage.setItem(STORAGE_KEYS.PATIENTS, JSON.stringify(updated));
+    this.broadcast(STORAGE_KEYS.PATIENTS, updated);
+
+    if (isConnected && db) {
+      setDoc(doc(db, 'patients', patient.id), patient).catch((e) =>
+        console.warn('Firestore addPatient error:', e)
+      );
+    }
+  }
+
   // Card Device Store (Stored strictly on-device for the physical card/wallet)
   public getCardStore(patientId: string): CardDeviceStore | null {
     const raw = localStorage.getItem(`${STORAGE_KEYS.CARD_PREFIX}${patientId}`);

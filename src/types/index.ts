@@ -106,22 +106,31 @@ export interface DecryptedRecordPayload {
   values?: Record<string, string | number>;
 }
 
-export type QueueDepartment = 'OPD' | 'Lab' | 'X-Ray' | 'CT' | 'MRI' | 'Pharmacy';
+export type QueueDepartment = 
+  | 'OPD' 
+  | 'Orthopedics' 
+  | 'Cardiology' 
+  | 'Pediatrics' 
+  | 'ENT' 
+  | 'Lab' 
+  | 'X-Ray' 
+  | 'CT' 
+  | 'MRI' 
+  | 'Pharmacy';
 
 export interface QueueItem {
-  id: string;
+  id: string; // e.g. "Q-12345"
   tokenNumber: string; // e.g. "OPD-012"
-  patientId: string;
-  patientName: string;
-  patientAge: number;
+  patientPublicId: string; // Opaque ID e.g. "P-1001" (NO names or medical labels)
   department: QueueDepartment;
-  priorityFlag: boolean; // senior (60+) or disabled
-  isPriorityServedSlot?: boolean; // Every 10th slot served
+  priorityFlag: boolean; // Priority flag (60+ or mobility)
+  alertMode: 'audio' | 'visual'; // Alert preference (visual for hearing impaired)
   status: 'waiting' | 'called' | 'in-progress' | 'completed' | 'cancelled';
-  attendantCoToken?: string; // Token for companion
-  hearingImpaired?: boolean;
-  createdAt: string;
-  estimatedWaitMinutes?: number;
+  createdAt: string; // ISO timestamp
+  calledAt?: string;
+  completedAt?: string;
+  attendantCoToken?: string; // e.g. "OPD-012-A"
+  isPriorityServedSlot?: boolean; // Set if slot was a 10th priority served slot
 }
 
 export interface PrescriptionItem {

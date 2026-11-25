@@ -29,7 +29,7 @@ import { storageService } from '../services/storage';
 import { isConnected } from '../services/firebase';
 import { getTokensAhead } from '../queue/priorityQueue';
 import { generatePatientEcdhKeypair, bytesToHex, randomBytes } from '../crypto/core';
-import { speakGuidance } from '../utils/audioAlert';
+import { speakGuidance, KIOSK_VOICE_PROMPTS } from '../utils/audioAlert';
 import { QueueAlertBanner } from '../components/queue/QueueAlertBanner';
 
 interface DepartmentCard {
@@ -56,7 +56,9 @@ export const Kiosk: React.FC = () => {
 
   // Accessibility & UI Toggles
   const [highContrast, setHighContrast] = useState(false);
+  const [largeText, setLargeText] = useState(false);
   const [voiceGuidance, setVoiceGuidance] = useState(false);
+  const [activeVoiceCaption, setActiveVoiceCaption] = useState<string | null>(null);
   const [currentLang, setCurrentLang] = useState<LanguageCode>((i18n.language as LanguageCode) || 'en');
 
   // Multi-step Kiosk Flow State
@@ -97,22 +99,32 @@ export const Kiosk: React.FC = () => {
     i18n.changeLanguage(lang);
     if (voiceGuidance) {
       const msg = lang === 'hi' ? 'हिंदी भाषा चुनी गई' : lang === 'ml' ? 'മലയാളം തിരഞ്ഞെടുത്തു' : 'English selected';
-      speakGuidance(msg, lang);
+      speak(msg);
     }
   };
 
   // Speak helper
   const speak = (text: string) => {
     if (voiceGuidance) {
-      speakGuidance(text, currentLang);
+      const { caption } = speakGuidance(text, currentLang);
+      setActiveVoiceCaption(caption);
+      setTimeout(() => {
+        setActiveVoiceCaption((prev) => (prev === caption ? null : prev));
+      }, 7000);
     }
+  };
+
+  const speakPrompt = (promptType: 'welcome' | 'chooseDepartment', customText?: string) => {
+    if (!voiceGuidance) return;
+    const text = customText || KIOSK_VOICE_PROMPTS[promptType][currentLang];
+    speak(text);
   };
 
   // 1. Department Selected
   const handleSelectDepartment = (dept: DepartmentCard) => {
     setSelectedDept(dept);
     const deptName = t(`kiosk.departments.${dept.id.toLowerCase()}`);
-    speak(`${deptName}`);
+    speak(`${deptName}. ${KIOSK_VOICE_PROMPTS.chooseDepartment[currentLang]}`);
     setStep('card-choice');
   };
 
@@ -121,14 +133,20 @@ export const Kiosk: React.FC = () => {
     setPatientPublicId(p.id);
     setPatientName(p.name);
     
-    // Evaluate priority: Senior (age >= 60) or wheelchair mobility
-    const isPriority = p.age >= 60 || p.accessibility.mobility === 'wheelchair';
+    // Evaluate priority: Senior (age >= 60) or mobility support
+    const isPriority = p.age >= 60 || p.accessibility.mobility === 'wheelchair' || p.accessibility.mobility === 'crutches';
     const isDeaf = p.accessibility.hearing === 'deaf';
-    const hasWheelchair = p.accessibility.mobility === 'wheelchair';
+    const hasWheelchair = p.accessibility.mobility === 'wheelchair' || p.accessibility.mobility === 'crutches';
 
     setIsSeniorOrMobility(isPriority);
     setIsHearingImpaired(isDeaf);
     setNeedsWheelchairRoute(hasWheelchair);
+
+    // Profile drives vision preferences (contrast & font scale)
+    if (p.accessibility.vision === 'low-vision') {
+      setHighContrast(true);
+      setLargeText(true);
+    }
 
     // Apply patient preferred language automatically
     if (p.accessibility.preferredLanguage && p.accessibility.preferredLanguage !== currentLang) {
@@ -136,7 +154,13 @@ export const Kiosk: React.FC = () => {
     }
 
     speak(`${p.name} verified.`);
-    setStep('companion-choice');
+    
+    // Profile drives companion co-token: if attendant is requested on profile, auto-pair co-token
+    if (p.accessibility.attendant) {
+      handleIssueToken(true);
+    } else {
+      setStep('companion-choice');
+    }
   };
 
   // 3. Quick Register New Card in Browser
@@ -232,7 +256,9 @@ export const Kiosk: React.FC = () => {
     const ahead = getTokensAhead([...allQueue, newQueueItem], tokenNumber, 0);
     setTokensAhead(ahead >= 0 ? ahead : 0);
 
-    speak(`Token issued: ${tokenNumber}`);
+    const room = selectedDept.room;
+    const confirmation = KIOSK_VOICE_PROMPTS.tokenConfirmation[currentLang](tokenNumber, room);
+    speak(confirmation);
     setStep('ticket-issued');
   };
 
@@ -380,23 +406,43 @@ export const Kiosk: React.FC = () => {
               <span>{t('kiosk.highContrast')}</span>
             </button>
 
+            {/* Font Scale (Large Text) Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                setLargeText(!largeText);
+                speak(!largeText ? 'Large text enabled' : 'Standard text enabled');
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors flex items-center gap-1.5 ${
+                largeText 
+                  ? 'bg-amber-400 text-black border-amber-300' 
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-300'
+              }`}
+              title="Toggle Large Accessible Text Scale"
+            >
+              <span className="font-serif font-black">A+</span>
+              <span>{largeText ? 'Standard Size' : 'Large Text'}</span>
+            </button>
+
             {/* Voice Guidance Read-Aloud Toggle */}
             <button
               type="button"
               onClick={() => {
                 const next = !voiceGuidance;
                 setVoiceGuidance(next);
-                if (next) speakGuidance('Voice guidance enabled', currentLang);
+                if (next) {
+                  speakPrompt('welcome');
+                }
               }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors flex items-center gap-1.5 ${
                 voiceGuidance 
-                  ? (highContrast ? 'bg-yellow-400 text-black' : 'bg-indigo-600 text-white border-indigo-700') 
+                  ? (highContrast ? 'bg-yellow-400 text-black' : 'bg-emerald-600 text-white border-emerald-700 shadow-sm') 
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-300'
               }`}
-              title="Toggle Speech Guidance"
+              title="Voice Assistant (Optional)"
             >
               {voiceGuidance ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              <span>{t('kiosk.voiceGuidance')}</span>
+              <span>{voiceGuidance ? 'Voice ON' : 'Voice Assistant'}</span>
             </button>
 
             {/* Exit to Home */}
@@ -410,6 +456,31 @@ export const Kiosk: React.FC = () => {
             </Link>
           </div>
         </header>
+
+        {/* Voice Optional & Profile Metadata Footnote */}
+        <div className={`px-2 flex flex-wrap items-center justify-between text-[11px] ${highContrast ? 'text-yellow-200' : 'text-slate-400'}`}>
+          <span>* Voice assistant is optional and never required to complete check-in.</span>
+          <span>Profile-driven accessibility: Font scaling, alert modality & priority</span>
+        </div>
+
+        {/* Live On-Screen Voice Captions Display (Essential for Malayalam without TTS & hearing impaired) */}
+        {activeVoiceCaption && (
+          <div className="bg-sky-950 text-sky-100 border border-sky-700 px-4 py-3 rounded-xl text-xs md:text-sm font-medium flex items-center justify-between gap-3 shadow-md animate-fade-in">
+            <div className="flex items-center gap-2.5">
+              <Volume2 className="w-4 h-4 text-sky-400 shrink-0" />
+              <div>
+                <span className="font-bold text-[10px] uppercase tracking-wider text-sky-400 block">Voice Caption</span>
+                <span>{activeVoiceCaption}</span>
+              </div>
+            </div>
+            <button
+              onClick={() => setActiveVoiceCaption(null)}
+              className="text-xs text-sky-300 hover:text-white px-2 py-1 rounded bg-sky-900 border border-sky-800"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* STEP 1: 8 Large Touch Symbol Cards */}
         {step === 'select-dept' && (

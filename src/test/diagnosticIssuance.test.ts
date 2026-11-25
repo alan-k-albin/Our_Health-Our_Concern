@@ -19,6 +19,7 @@ describe('Diagnostic Issuance & End-to-End Hero Duplicate Catching (Phase 4 - It
   const privateKeyJwk = DEMO_ONLY_HOSPITAL_PRIVATE_KEYS[hospital.id];
 
   beforeEach(async () => {
+    localStorage.clear();
     await storageService.initStorage(true);
     const patients = storageService.getPatients();
     testPatient = patients[0]; // Kalyani Amma (P-1001)
@@ -63,7 +64,9 @@ describe('Diagnostic Issuance & End-to-End Hero Duplicate Catching (Phase 4 - It
       hexToBytes(cardStore.saltHex),
       cardStore.iterations
     );
-    const [ivHex, wrappedHex] = cardStore.wrappedPrivateKeyPinHex.split(':');
+    const [ivHex, wrappedHex] = cardStore.wrappedPrivateKeyPinHex.includes(':')
+      ? cardStore.wrappedPrivateKeyPinHex.split(':')
+      : [cardStore.wrappedPrivateKeyPinHex.slice(0, 24), cardStore.wrappedPrivateKeyPinHex.slice(24)];
     const privateKey = await unwrapPrivateKey(wrappedHex, ivHex, wrappingKey, 'deriveKey');
 
     const decrypted = await decryptRecordPayload(record, privateKey);

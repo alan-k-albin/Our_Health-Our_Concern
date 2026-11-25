@@ -88,6 +88,24 @@ export const DUPLICATE_RULES: Record<string, DuplicateRule> = {
     estCostInr: 250,
     clinicalNote: `${CLINICAL_VALIDATION_DISCLAIMER}: Baseline ECG without new anginal symptoms or palpitations valid for 14-30 days.`,
   },
+  'LAB-HIV-ELISA': {
+    testCode: 'LAB-HIV-ELISA',
+    testName: 'HIV 1 & 2 Antibody / p24 Antigen ELISA',
+    category: 'lab',
+    recencyDays: 90,
+    estCostInr: 600,
+    sensitive: true,
+    clinicalNote: `${CLINICAL_VALIDATION_DISCLAIMER}: Sensitive diagnostic category. Prior results encrypted on patient card and only decrypted with patient PIN.`,
+  },
+  'LAB-HBSAG-RAPID': {
+    testCode: 'LAB-HBSAG-RAPID',
+    testName: 'Hepatitis B Surface Antigen (HBsAg)',
+    category: 'lab',
+    recencyDays: 180,
+    estCostInr: 350,
+    sensitive: true,
+    clinicalNote: `${CLINICAL_VALIDATION_DISCLAIMER}: Sensitive diagnostic category. Chronic hepatitis serology requires patient PIN authorization to verify history.`,
+  },
 };
 
 export const AVAILABLE_ORDERABLE_TESTS = Object.values(DUPLICATE_RULES);

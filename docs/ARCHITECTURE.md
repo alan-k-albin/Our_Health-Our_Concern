@@ -55,11 +55,12 @@ flowchart TD
 5. The `contentKey` is wrapped with `keyEncryptionKey` using AES-256-GCM.
 6. The resulting ciphertext, IV, ephemeral public key JWK, and wrapped content key are stored in Firestore/localStorage. **Zero plaintext diagnosis or test names are stored centrally.**
 
-### 2.3 Hospital Receipt Signing & Offline Verification
-- Each receipt contains `{ receiptId, patientPublicId, testCode, category, performedAt, issuerHospitalId, reportHash, sensitive }`.
+### 2.3 Hospital Receipt Signing, Offline Verification & Central Storage Architecture
+- Each receipt contains `{ receiptId, patientPublicId, testCode, category, performedAt, issuerHospitalId, issuerHospitalName, reportHash, sensitive, signatureHex }`.
 - Serialized to canonical sorted JSON and signed using ECDSA P-256 with SHA-256.
 - Participating hospital public keys are bundled in the application registry (`src/config/hospitals.ts`).
 - Doctor workstations verify signatures offline with zero internet access and zero database lookups.
+- **Central Storage Architecture (Honest Disclosure)**: Signed receipt metadata (`testCode`, `category`, `performedAt`, `issuerHospitalId`, `reportHash`) is readable in the central `receipts` Firestore collection and localStorage to support cross-department queue routing, demo sync, and offline caching. Full clinical findings, impressions, and diagnoses remain **strictly encrypted ciphertext** in the `encrypted_records` collection and are decrypted only in-memory upon patient PIN entry.
 
 ---
 
@@ -72,6 +73,19 @@ flowchart TD
 > Client-side rate limiting (3 failed attempts $\to$ 60s lockout) protects the browser UI, but does **NOT** prevent an offline adversary with raw file access from extracting the card secret and brute-forcing the PIN.
 > 
 > **Production Requirement**: A production release requires a physical **Secure Element (SE)** smart card (JavaCard / ISO 7816) that enforces attempt limits in hardware and locks itself permanently after repeated failures. We make NO claim that a stolen software card is secure against an offline attack.
+
+### 3.1 Pseudonymous Linkability of `patientPublicId`
+- CareReceipt utilizes an opaque identifier (`patientPublicId`, e.g. `P-1001`).
+- **Threat Boundary**: `patientPublicId` is **pseudonymous, not anonymous**.
+- Because the same identifier appears on queue tickets and diagnostic receipts, an observer with read access to central collections or network traffic can link multiple hospital visits to the same pseudonymous entity over time. While the observer cannot read diagnoses or names from ciphertext, temporal visit patterns remain linkable.
+
+### 3.2 Kiosk Key Generation as a Prototype Shortcut
+- In this demonstration prototype, the `/kiosk` quick-registration allows on-the-spot generation of a patient keypair in the browser to facilitate demo onboarding.
+- **Threat Boundary**: In a real production deployment, patient cryptographic keypairs must NEVER be generated on an untrusted public kiosk terminal. Production cards must be minted and initialized onto tamper-resistant secure-element hardware at an authenticated, physical hospital registration desk.
+
+### 3.3 Prototype Diagnostic Order Plaintext Shortcut
+- For this web demonstration, diagnostic order tickets dispatched from the doctor console to lab and radiology departments transmit the ordered test name in plaintext inside queue items to facilitate cross-role UI exploration.
+- **Production Requirement**: A production implementation would encrypt all internal order payloads to the specific department or imaging center public key using ECDH-AES-GCM.
 
 ### 3.1 Loss of Both Card and Recovery Code
 If a patient loses both their physical card (with its card secret) **AND** their printed 128-bit recovery code, their encrypted medical records are **mathematically unrecoverable**. Neither hospital administrators, cloud engineers, nor system operators can decrypt or restore the data. This intentional design upholds absolute patient privacy over administrative convenience.

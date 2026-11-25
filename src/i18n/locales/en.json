@@ -86,6 +86,9 @@
       "ent": "ENT (Ear, Nose & Throat)",
       "lab": "Lab / Diagnostics (Blood & Tests)",
       "radiology": "X-Ray / Imaging (Scans)",
+      "x-ray": "X-Ray / Radiography",
+      "ct": "CT Scan (Computed Tomography)",
+      "mri": "MRI Scan (Magnetic Resonance)",
       "pharmacy": "Pharmacy (Dispensary)"
     }
   },
@@ -208,5 +211,55 @@
     "error": "Error",
     "verified": "Cryptographically Verified",
     "unverified": "Signature Verification Failed"
+  },
+  "lab": {
+    "title": "Clinical Pathology & Diagnostic Laboratory",
+    "subtitle": "Specimen processing, quantitative analysis & cryptographically-signed receipt issuance",
+    "demoKeys": "DEMO KEYS",
+    "pendingOrders": "Pending Laboratory Worklist",
+    "noOrders": "No pending lab orders in queue",
+    "enterFindings": "Enter Laboratory Findings",
+    "selectOrderPrompt": "Select an order to enter findings and issue receipt",
+    "quantitativeValues": "Quantitative Diagnostic Values",
+    "findings": "Pathology Findings & Description",
+    "impression": "Diagnostic Impression & Summary",
+    "signAndIssue": "Sign & Issue Verifiable Receipt",
+    "receiptIssuedSuccess": "Receipt successfully signed with hospital private key and clinical report encrypted to patient key!"
+  },
+  "radiology": {
+    "title": "Diagnostic Radiology & Medical Imaging Portal",
+    "subtitle": "Imaging worklist, DICOM/protocol notes & tamper-evident scan receipt issuance",
+    "demoKeys": "DEMO KEYS",
+    "pendingScans": "Pending Imaging Worklist",
+    "noScans": "No pending scan orders in queue",
+    "enterReport": "Enter Structured Scan Report",
+    "selectScanPrompt": "Select a scan order to enter imaging findings",
+    "protocol": "Imaging Protocol & Technique",
+    "findings": "Radiological Findings & Anatomical Observations",
+    "impression": "Radiological Impression",
+    "signScanReceipt": "Sign & Issue Radiology Scan Receipt",
+    "scanIssuedSuccess": "Scan receipt digitally signed and imaging report encrypted to patient key!"
+  },
+  "pharmacy": {
+    "title": "Outpatient Pharmacy & Dispensary",
+    "subtitle": "Pre-queued prescriptions, stock verification & multilingual pictorial medication schedules",
+    "pendingPrescriptions": "Pending Prescriptions",
+    "noPrescriptions": "No pending prescriptions in dispensary queue",
+    "dispenseMedication": "Dispense Medication",
+    "alreadyDispensed": "Prescription Dispensed",
+    "stockStatus": "Inventory Stock Status",
+    "inStock": "In Stock",
+    "lowStock": "Low Stock",
+    "outOfStock": "Out of Stock",
+    "openWhatsApp": "Open WhatsApp with this message",
+    "copyScheduleText": "Copy Text",
+    "pictorialSchedule": "Pictorial Medication Schedule",
+    "morning": "Morning",
+    "noon": "Noon",
+    "night": "Night",
+    "beforeFood": "Before Food",
+    "afterFood": "After Food",
+    "mealTiming": "Meal Timing",
+    "duration": "Duration"
   }
 }

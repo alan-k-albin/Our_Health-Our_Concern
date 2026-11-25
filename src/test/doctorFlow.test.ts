@@ -130,10 +130,10 @@ describe('Doctor Consultation & Hero Duplicate Check (Phase 3)', () => {
     expect(brief.lab_trends.length).toBeLessThanOrEqual(3);
     expect(brief.lab_trends[0]).toContain('HbA1c');
 
-    // 3. Recent scans
+    // 3. Recent scans (minimized without facility names per A8)
     expect(brief.recent_scans.length).toBeGreaterThan(0);
     expect(brief.recent_scans.length).toBeLessThanOrEqual(3);
-    expect(brief.recent_scans[0]).toContain('Apex Diagnostics & Scans');
+    expect(brief.recent_scans[0]).toContain('RAD-MRI-BRAIN');
 
     // 4. Duplicate warnings
     expect(brief.duplicate_warnings.length).toBeGreaterThan(0);

@@ -48,6 +48,8 @@ const DEPARTMENTS: DepartmentCard[] = [
   { id: 'ENT', icon: Eye, color: 'bg-purple-600', room: 'Room 210', route: 'Elevator A -> Floor 2' },
   { id: 'Lab', icon: FlaskConical, color: 'bg-teal-600', room: 'Room 105', route: 'Ground Floor, Central Diagnostic Hall' },
   { id: 'X-Ray', icon: ScanLine, color: 'bg-indigo-600', room: 'Imaging 1', route: 'Ground Floor, Radiology Block' },
+  { id: 'CT', icon: ScanLine, color: 'bg-cyan-600', room: 'CT Suite 1', route: 'Ground Floor, Radiology Block Wing C' },
+  { id: 'MRI', icon: ScanLine, color: 'bg-violet-600', room: 'MRI Unit 2', route: 'Basement Level 1 -> Lift C (Zero magnetic metallic items)' },
   { id: 'Pharmacy', icon: Pill, color: 'bg-orange-600', room: 'Counter 3', route: 'Main Exit Lobby' },
 ];
 

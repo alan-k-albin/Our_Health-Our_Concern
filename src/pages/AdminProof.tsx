@@ -122,11 +122,12 @@ export const AdminProof: React.FC = () => {
 
     // Simulated cohort of 1,000 OPD visits in a district hospital
     const cohortOpdVisits = 1000;
-    const avgDuplicateRate = 0.147; // 14.7% baseline duplicate diagnostic rate from literature
+    const avgDuplicateRate = 0.147; // 14.7% baseline duplicate diagnostic rate from literature assumption
     const estimatedAvertedCount = Math.round(cohortOpdVisits * avgDuplicateRate);
     const avgTestCost = 2100;
     const totalRupeesSaved = estimatedAvertedCount * avgTestCost;
-    const radiationDosageAvoidedMsv = 48.5; // Avoided CT/X-Ray mSv
+    // Illustrative assumption applied ONLY to ionizing scans (CT & X-Ray); MRI and blood tests carry 0 mSv
+    const radiationDosageAvoidedMsv = 48.5;
 
     return {
       avertedCount: estimatedAvertedCount,
@@ -394,7 +395,7 @@ export const AdminProof: React.FC = () => {
             </p>
           </div>
 
-          {/* Card 3: Radiation Avoided (WITH EXPLICIT SOURCE CITATION) */}
+          {/* Card 3: Radiation Avoided (Illustrative Assumption) */}
           <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
             <div className="flex items-center justify-between text-slate-600">
               <span className="text-[11px] uppercase tracking-wider font-bold">
@@ -406,10 +407,10 @@ export const AdminProof: React.FC = () => {
               {impactMetrics.radiationDosageAvoidedMsv} mSv
             </div>
             <div className="text-[10px] font-mono text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 inline-block">
-              [Assumption] Cumulative cohort estimate
+              illustrative assumption, unverified
             </div>
             <p className="text-[10px] text-slate-500 leading-tight border-t border-slate-200 pt-1.5 mt-1">
-              <strong>Source:</strong> ICRP (International Commission on Radiological Protection) Publication 102 & AERB Diagnostic Reference Levels (Chest CT: ~7.0 mSv, Chest X-Ray: ~0.05 mSv, MRI: 0.0 mSv non-ionizing).
+              Applies only to ionizing scans (CT & X-Ray); MRI and blood tests carry zero radiation dose.
             </p>
           </div>
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { 
   Pill, 
   CheckCircle2, 
@@ -105,6 +106,7 @@ const PILL_LOCALIZATIONS: Record<SupportedLang, LocalizedPillLabels> = {
 };
 
 export const PharmacyPortal: React.FC = () => {
+  const { t } = useTranslation();
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [selectedRx, setSelectedRx] = useState<Prescription | null>(null);
@@ -262,13 +264,13 @@ export const PharmacyPortal: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold text-slate-900">Hospital Pharmacy & Medication Schedule</h1>
+              <h1 className="text-xl font-bold text-slate-900">{t('pharmacy.title')}</h1>
               <span className="px-2 py-0.5 text-[11px] font-semibold tracking-wide uppercase bg-rose-50 text-rose-800 border border-rose-200 rounded">
                 Operational Terminal
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Pre-queued doctor prescriptions, stock availability checks, dispensation verification, and pictorial multilingual schedules.
+              {t('pharmacy.subtitle')}
             </p>
           </div>
         </div>
@@ -653,10 +655,10 @@ export const PharmacyPortal: React.FC = () => {
                   <div>
                     <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
                       <Share2 className="w-4 h-4 text-emerald-700" />
-                      <span>Direct WhatsApp Medication Schedule Dispatch</span>
+                      <span>Open WhatsApp with this message</span>
                     </div>
                     <p className="text-[11px] text-emerald-800">
-                      Dispatches formatted schedule with emojis and meal timings to patient's registered mobile (
+                      Opens formatted schedule with emojis and meal timings for patient's registered mobile (
                       {activePatientObj?.phoneNumber || 'Universal link'}).
                     </p>
                   </div>
@@ -677,7 +679,7 @@ export const PharmacyPortal: React.FC = () => {
                       rel="noopener noreferrer"
                       className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-sm transition flex items-center justify-center gap-1.5 shrink-0"
                     >
-                      <span>Share via WhatsApp</span>
+                      <span>Open WhatsApp with this message</span>
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   </div>

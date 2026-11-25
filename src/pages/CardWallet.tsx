@@ -74,6 +74,21 @@ export const CardWallet: React.FC = () => {
   const [allQueue, setAllQueue] = useState<QueueItem[]>([]);
   const [activeQueueItem, setActiveQueueItem] = useState<QueueItem | null>(null);
 
+  // Demo Mode state (defaults to false)
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(() => {
+    const saved = localStorage.getItem('carereceipt_demo_mode');
+    return saved !== null ? saved === 'true' : false;
+  });
+
+  useEffect(() => {
+    const demoHandler = () => {
+      const saved = localStorage.getItem('carereceipt_demo_mode');
+      setIsDemoMode(saved !== null ? saved === 'true' : false);
+    };
+    window.addEventListener('carereceipt_demo_mode_changed', demoHandler);
+    return () => window.removeEventListener('carereceipt_demo_mode_changed', demoHandler);
+  }, []);
+
   // Ref to hold unmounted cleanup
   const sessionTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -600,8 +615,8 @@ export const CardWallet: React.FC = () => {
               )}
             </div>
 
-            {/* Locked Hint */}
-            {!isUnlocked && (
+            {/* Locked Hint (Visible only when Demo Mode is ON) */}
+            {!isUnlocked && isDemoMode && (
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center justify-between text-xs text-slate-600">
                 <span>Demo 6-digit PIN for {activePatient.name}:</span>
                 <code className="bg-white px-2 py-0.5 rounded border border-slate-200 font-bold text-slate-900">

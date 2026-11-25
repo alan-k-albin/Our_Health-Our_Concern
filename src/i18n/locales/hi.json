@@ -87,6 +87,9 @@
       "ent": "ईएनटी (कान, नाक, गला)",
       "lab": "प्रयोगशाला (रक्त एवं जांच)",
       "radiology": "एक्स-रे / इमेजिंग (स्कैन)",
+      "x-ray": "एक्स-रे (रेडियोग्राफी) (needs native review)",
+      "ct": "सीटी स्कैन (कंप्यूटेड टोमोग्राफी) (needs native review)",
+      "mri": "एमआरआई स्कैन (चुंबकीय अनुनाद) (needs native review)",
       "pharmacy": "फार्मेसी (दवा वितरण)"
     }
   },
@@ -209,5 +212,55 @@
     "error": "त्रुटि",
     "verified": "हस्ताक्षर सत्यापित",
     "unverified": "सत्यापन विफल"
+  },
+  "lab": {
+    "title": "क्लिनिकल पैथोलॉजी एवं डायग्नोस्टिक प्रयोगशाला (needs native review)",
+    "subtitle": "नमूना प्रसंस्करण, मात्रात्मक विश्लेषण एवं अस्पताल-हस्ताक्षरित रसीद जारी करना (needs native review)",
+    "demoKeys": "डेमो कुंजियां (needs native review)",
+    "pendingOrders": "लंबित प्रयोगशाला जांच सूची (needs native review)",
+    "noOrders": "कतार में कोई लंबित जांच आदेश नहीं है (needs native review)",
+    "enterFindings": "जांच परिणाम दर्ज करें (needs native review)",
+    "selectOrderPrompt": "परिणाम दर्ज करने के लिए एक जांच आदेश चुनें (needs native review)",
+    "quantitativeValues": "मात्रात्मक नैदानिक मान (needs native review)",
+    "findings": "पैथोलॉजी निष्कर्ष एवं विवरण (needs native review)",
+    "impression": "नैदानिक प्रभाव एवं सारांश (needs native review)",
+    "signAndIssue": "हस्ताक्षर करें एवं रसीद जारी करें (needs native review)",
+    "receiptIssuedSuccess": "रसीद पर अस्पताल निजी कुंजी से हस्ताक्षर किए गए एवं रिपोर्ट एन्क्रिप्ट की गई! (needs native review)"
+  },
+  "radiology": {
+    "title": "डायग्नोस्टिक रेडियोलॉजी एवं मेडिकल इमेजिंग पोर्टल (needs native review)",
+    "subtitle": "इमेजिंग कार्यसूची एवं छेड़छाड़-रोधी स्कैन रसीद जारी करना (needs native review)",
+    "demoKeys": "डेमो कुंजियां (needs native review)",
+    "pendingScans": "लंबित इमेजिंग कार्यसूची (needs native review)",
+    "noScans": "कतार में कोई लंबित स्कैन आदेश नहीं है (needs native review)",
+    "enterReport": "संरचित स्कैन रिपोर्ट दर्ज करें (needs native review)",
+    "selectScanPrompt": "इमेजिंग निष्कर्ष दर्ज करने के लिए एक स्कैन चुनें (needs native review)",
+    "protocol": "इमेजिंग प्रोटोकॉल एवं तकनीक (needs native review)",
+    "findings": "रेडियोलॉजिकल निष्कर्ष एवं टिप्पणियां (needs native review)",
+    "impression": "रेडियोलॉजिकल प्रभाव (needs native review)",
+    "signScanReceipt": "हस्ताक्षर करें एवं स्कैन रसीद जारी करें (needs native review)",
+    "scanIssuedSuccess": "स्कैन रसीद पर डिजिटल हस्ताक्षर किए गए एवं रिपोर्ट एन्क्रिप्ट की गई! (needs native review)"
+  },
+  "pharmacy": {
+    "title": "आउटपेशेंट फार्मेसी एवं औषधालय (needs native review)",
+    "subtitle": "पूर्व-कतारबद्ध नुस्खे, स्टॉक सत्यापन एवं सचित्र दवा अनुसूची (needs native review)",
+    "pendingPrescriptions": "लंबित नुस्खे (needs native review)",
+    "noPrescriptions": "डिस्पेंसरी कतार में कोई लंबित नुस्खा नहीं है (needs native review)",
+    "dispenseMedication": "दवा वितरित करें (needs native review)",
+    "alreadyDispensed": "दवा वितरित की जा चुकी है (needs native review)",
+    "stockStatus": "इन्वेंट्री स्टॉक स्थिति (needs native review)",
+    "inStock": "स्टॉक में उपलब्ध (needs native review)",
+    "lowStock": "कम स्टॉक (needs native review)",
+    "outOfStock": "स्टॉक समाप्त (needs native review)",
+    "openWhatsApp": "इस संदेश के साथ व्हाट्सएप खोलें (needs native review)",
+    "copyScheduleText": "टेक्स्ट कॉपी करें (needs native review)",
+    "pictorialSchedule": "सचित्र दवा समय सारणी (needs native review)",
+    "morning": "सुबह (needs native review)",
+    "noon": "दोपहर (needs native review)",
+    "night": "रात (needs native review)",
+    "beforeFood": "भोजन से पहले (needs native review)",
+    "afterFood": "भोजन के बाद (needs native review)",
+    "mealTiming": "भोजन का समय (needs native review)",
+    "duration": "अवधि (needs native review)"
   }
 }

@@ -87,6 +87,9 @@
       "ent": "ഇ.എൻ.ടി (ചെവി, മൂക്ക്, തൊണ്ട)",
       "lab": "ലാബ് / പരിശോധനകൾ (രക്തപരിശോധന)",
       "radiology": "എക്സ്-റേ / സ്കാൻ (റേഡിയോളജി)",
+      "x-ray": "എക്സ്-റേ (റേഡിയോഗ്രാഫി) (needs native review)",
+      "ct": "സി.ടി സ്കാൻ (needs native review)",
+      "mri": "എം.ആർ.ഐ സ്കാൻ (needs native review)",
       "pharmacy": "ഫാർമസി (മരുന്ന് വിതരണം)"
     }
   },
@@ -209,5 +212,55 @@
     "error": "തടസ്സം",
     "verified": "സാക്ഷ്യപ്പെടുത്തിയത്",
     "unverified": "പരിശോധന പരാജയപ്പെട്ടു"
+  },
+  "lab": {
+    "title": "ക്ലിനിക്കൽ പതോളജി & ഡയഗ്നോസ്റ്റിക് ലാബ് (needs native review)",
+    "subtitle": "പരിശോധനാ നിർവ്വഹണവും ആശുപത്രി ഒപ്പോടുകൂടിയ ഡിജിറ്റൽ രസീതിയും (needs native review)",
+    "demoKeys": "ഡെമോ കീകൾ (needs native review)",
+    "pendingOrders": "ശേഷിക്കുന്ന ലാബ് പരിശോധനകൾ (needs native review)",
+    "noOrders": "ക്യൂവിൽ പരിശോധനകളൊന്നുമില്ല (needs native review)",
+    "enterFindings": "പരിശോധനാ ഫലങ്ങൾ രേഖപ്പെടുത്തുക (needs native review)",
+    "selectOrderPrompt": "ഫലങ്ങൾ നൽകാൻ ഒരു പരിശോധന തിരഞ്ഞെടുക്കുക (needs native review)",
+    "quantitativeValues": "ഡയഗ്നോസ്റ്റിക് മൂല്യങ്ങൾ (needs native review)",
+    "findings": "പതോളജി നിരീക്ഷണങ്ങൾ (needs native review)",
+    "impression": "ഡയഗ്നോസ്റ്റിക് ചുരുക്കം (needs native review)",
+    "signAndIssue": "ഡിജിറ്റലായി ഒപ്പിട്ട് രസീത് നൽകുക (needs native review)",
+    "receiptIssuedSuccess": "രസീത് ആശുപത്രി പ്രൈവറ്റ് കീ ഉപയോഗിച്ച് വിജയകരമായി സാക്ഷ്യപ്പെടുത്തി! (needs native review)"
+  },
+  "radiology": {
+    "title": "ഡയഗ്നോസ്റ്റിക് റേഡിയോളജി & ഇമേജിംഗ് പോർട്ടൽ (needs native review)",
+    "subtitle": "സ്കാൻ ലിസ്റ്റും ഡിജിറ്റലായി ഒപ്പിട്ട രസീതുകളും (needs native review)",
+    "demoKeys": "ഡെമോ കീകൾ (needs native review)",
+    "pendingScans": "ശേഷിക്കുന്ന സ്കാനുകൾ (needs native review)",
+    "noScans": "ക്യൂവിൽ സ്കാൻ ഓർഡറുകളൊന്നുമില്ല (needs native review)",
+    "enterReport": "സ്കാൻ റിപ്പോർട്ട് രേഖപ്പെടുത്തുക (needs native review)",
+    "selectScanPrompt": "റിപ്പോർട്ട് നൽകാൻ ഒരു സ്കാൻ തിരഞ്ഞെടുക്കുക (needs native review)",
+    "protocol": "ഇമേജിംഗ് രീതി (needs native review)",
+    "findings": "റേഡിയോളജിക്കൽ നിരീക്ഷണങ്ങൾ (needs native review)",
+    "impression": "റേഡിയോളജിക്കൽ ചുരുക്കം (needs native review)",
+    "signScanReceipt": "ഒപ്പിട്ട് സ്കാൻ രസീത് നൽകുക (needs native review)",
+    "scanIssuedSuccess": "സ്കാൻ രസീത് വിജയകരമായി ഡിജിറ്റലായി ഒപ്പിട്ടു നൽകി! (needs native review)"
+  },
+  "pharmacy": {
+    "title": "ഫാർമസി & മെഡിസിൻ ഡിസ്പെൻസറി (needs native review)",
+    "subtitle": "രജിസ്റ്റർ ചെയ്ത പ്രിസ്ക്രിപ്ഷനുകളും ചിത്രസഹിതമുള്ള മരുന്ന് പട്ടികയും (needs native review)",
+    "pendingPrescriptions": "ലഭ്യമായ പ്രിസ്ക്രിപ്ഷനുകൾ (needs native review)",
+    "noPrescriptions": "വിതരണം ചെയ്യാൻ പുതിയ പ്രിസ്ക്രിപ്ഷനുകളൊന്നുമില്ല (needs native review)",
+    "dispenseMedication": "മരുന്ന് വിതരണം ചെയ്യുക (needs native review)",
+    "alreadyDispensed": "മരുന്ന് വിതരണം ചെയ്തു (needs native review)",
+    "stockStatus": "മരുന്ന് സ്റ്റോക്ക് നില (needs native review)",
+    "inStock": "സ്റ്റോക്കുണ്ട് (needs native review)",
+    "lowStock": "കുറഞ്ഞ സ്റ്റോക്ക് (needs native review)",
+    "outOfStock": "സ്റ്റോക്കില്ല (needs native review)",
+    "openWhatsApp": "ഈ സന്ദേശത്തോടെ വാട്ട്സാപ്പ് തുറക്കുക (needs native review)",
+    "copyScheduleText": "പകർത്തുക (needs native review)",
+    "pictorialSchedule": "ചിത്രസഹിതമുള്ള മരുന്ന് പട്ടിക (needs native review)",
+    "morning": "രാവിലെ (needs native review)",
+    "noon": "ഉച്ചയ്ക്ക് (needs native review)",
+    "night": "രാത്രി (needs native review)",
+    "beforeFood": "ഭക്ഷണത്തിന് മുൻപ് (needs native review)",
+    "afterFood": "ഭക്ഷണത്തിന് ശേഷം (needs native review)",
+    "mealTiming": "ഭക്ഷണ സമയം (needs native review)",
+    "duration": "ദിവസങ്ങൾ (needs native review)"
   }
 }

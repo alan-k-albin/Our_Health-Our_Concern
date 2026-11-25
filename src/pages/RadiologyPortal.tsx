@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { 
   Scan, 
   KeyRound, 
@@ -72,6 +73,7 @@ const RADIOLOGY_PRESETS: Record<string, RadiologyPreset> = {
 };
 
 export const RadiologyPortal: React.FC = () => {
+  const { t } = useTranslation();
   // Storage state
   const [patients, setPatients] = useState<Patient[]>([]);
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -281,13 +283,13 @@ export const RadiologyPortal: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold text-slate-900">Radiology Imaging Desk</h1>
+              <h1 className="text-xl font-bold text-slate-900">{t('radiology.title')}</h1>
               <span className="px-2 py-0.5 text-[11px] font-semibold tracking-wide uppercase bg-cyan-50 text-cyan-800 border border-cyan-200 rounded">
                 Operational Terminal
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Modality verification, synthetic DICOM slice acquisition, patient key encryption, and ECDSA receipt issuance.
+              {t('radiology.subtitle')}
             </p>
           </div>
         </div>

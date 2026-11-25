@@ -68,6 +68,7 @@ export interface DuplicateRule {
   recencyDays: number;
   estCostInr: number;
   clinicalNote: string; // "placeholder — clinician to validate"
+  sensitive?: boolean; // If true, requires PIN-unlocked session for duplicate history check
 }
 
 export interface EncryptedRecord {

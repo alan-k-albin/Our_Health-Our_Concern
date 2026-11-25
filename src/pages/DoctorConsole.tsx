@@ -20,12 +20,15 @@ import {
   Zap, 
   Send,
   Eye,
-  Check
+  Check,
+  AlertOctagon,
+  Info
 } from 'lucide-react';
 import { storageService } from '../services/storage';
 import { isConnected } from '../services/firebase';
 import { HOSPITAL_REGISTRY } from '../config/hospitals';
 import { DUPLICATE_RULES } from '../config/duplicateRules';
+import { recordDuplicateOverride } from '../services/auditLog';
 import { 
   derivePinWrappingKey, 
   unwrapPrivateKey, 
@@ -36,7 +39,7 @@ import {
   hexToBytes
 } from '../crypto/core';
 import { getNextServedItem, simulateServiceOrder } from '../queue/priorityQueue';
-import { fetchClinicalBrief } from '../services/aiBrief';
+import { fetchClinicalBrief, AI_BRIEF_MODEL_NOTICE } from '../services/aiBrief';
 import { 
   QueueItem, 
   Patient, 
@@ -101,10 +104,26 @@ export const DoctorConsole: React.FC = () => {
   const durationDays = 5;
   const purpose = 'Clinical indication';
 
-  // Demo Mode toggle state
+  // Seeded pharmacy demo stock for instant decision support
+  const SEEDED_PHARMACY_STOCK: Record<string, { inStock: boolean; quantity: number }> = {
+    paracetamol: { inStock: true, quantity: 450 },
+    amoxicillin: { inStock: true, quantity: 120 },
+    metformin: { inStock: true, quantity: 300 },
+    atorvastatin: { inStock: true, quantity: 80 },
+    amlodipine: { inStock: true, quantity: 200 },
+    pantoprazole: { inStock: true, quantity: 150 },
+    cetirizine: { inStock: false, quantity: 0 },
+    azithromycin: { inStock: false, quantity: 0 },
+    salbutamol: { inStock: true, quantity: 45 },
+  };
+
+  const [sensitivePinRequired, setSensitivePinRequired] = useState<boolean>(false);
+  const [noReceiptFoundNotice, setNoReceiptFoundNotice] = useState<boolean>(false);
+
+  // Demo Mode toggle state (defaults to false)
   const [isDemoMode, setIsDemoMode] = useState<boolean>(() => {
     const saved = localStorage.getItem('carereceipt_demo_mode');
-    return saved !== null ? saved === 'true' : true;
+    return saved !== null ? saved === 'true' : false;
   });
 
   const sessionTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -115,7 +134,7 @@ export const DoctorConsole: React.FC = () => {
   useEffect(() => {
     const demoHandler = () => {
       const saved = localStorage.getItem('carereceipt_demo_mode');
-      setIsDemoMode(saved !== null ? saved === 'true' : true);
+      setIsDemoMode(saved !== null ? saved === 'true' : false);
     };
     window.addEventListener('carereceipt_demo_mode_changed', demoHandler);
 
@@ -188,6 +207,8 @@ export const DoctorConsole: React.FC = () => {
     setDecryptedRecords([]);
     setAiBrief(null);
     setDuplicateWarning(null);
+    setSensitivePinRequired(false);
+    setNoReceiptFoundNotice(false);
     setShowPriorFindingsInline(false);
     setSessionSecondsRemaining(600);
     if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
@@ -328,6 +349,8 @@ export const DoctorConsole: React.FC = () => {
     setOrderSuccessMsg(null);
     setOverrideReason('');
     setShowPriorFindingsInline(false);
+    setSensitivePinRequired(false);
+    setNoReceiptFoundNotice(false);
 
     if (!testCode) {
       setDuplicateWarning(null);
@@ -340,8 +363,18 @@ export const DoctorConsole: React.FC = () => {
       return;
     }
 
-    // Check offline receipts on card
-    const matchingReceipt = receipts.find((r) => r.testCode === testCode);
+    // A4: Ordering a sensitive-category test without a PIN-unlocked session shows "history check needs patient PIN"
+    if (rule.sensitive && !isUnlocked) {
+      setSensitivePinRequired(true);
+      setDuplicateWarning(null);
+      return;
+    }
+
+    // A1 & A3: Check offline receipts on card - ONLY verified receipts count as duplicates
+    const matchingReceipt = receipts.find(
+      (r) => r.testCode === testCode && verifiedReceiptIds.has(r.receiptId)
+    );
+
     if (matchingReceipt) {
       const daysAgo = Math.round(
         (Date.now() - new Date(matchingReceipt.performedAt).getTime()) / (1000 * 60 * 60 * 24)
@@ -362,6 +395,8 @@ export const DoctorConsole: React.FC = () => {
     }
 
     setDuplicateWarning(null);
+    // A5: No recent receipt found
+    setNoReceiptFoundNotice(true);
   };
 
   // Cancel Duplicate Order (Hero Action: Saves patient money & radiation)
@@ -378,18 +413,39 @@ export const DoctorConsole: React.FC = () => {
     );
     setSelectedTestToOrder('');
     setDuplicateWarning(null);
+    setNoReceiptFoundNotice(false);
   };
 
   // Submit Order (Either clean order or override with clinical justification)
-  const handleConfirmOrder = () => {
+  const handleConfirmOrder = async () => {
     if (!selectedTestToOrder || !activePatient) return;
     const rule = DUPLICATE_RULES[selectedTestToOrder];
-    const dept = rule?.category === 'radiology' ? 'X-Ray' : 'Lab';
+    const dept: QueueItem['department'] = rule?.category === 'radiology' 
+      ? (selectedTestToOrder.includes('CT') ? 'CT' : selectedTestToOrder.includes('MRI') ? 'MRI' : 'X-Ray') 
+      : 'Lab';
+
+    // A2: Proceeding with duplicate override requires picking a reason; records into hash-chained append-only audit log
+    if (duplicateWarning) {
+      if (!overrideReason) {
+        alert('Please select a clinical justification reason before proceeding with a duplicate test order.');
+        return;
+      }
+
+      await recordDuplicateOverride({
+        patientPublicId: activePatient.id,
+        testCode: duplicateWarning.receipt.testCode,
+        testName: duplicateWarning.receipt.testName,
+        reason: overrideReason,
+        doctorName: 'Dr. Rajesh Pillai (Chief OPD Consultant)',
+        hospitalId: 'HOSP-DIST-01',
+        priorReceiptId: duplicateWarning.receipt.receiptId,
+      });
+    }
 
     // Enqueue new diagnostic ticket in target department
     const newQueueItem: QueueItem = {
       id: `Q-ORD-${Date.now()}`,
-      tokenNumber: `${dept === 'X-Ray' ? 'RAD' : 'LAB'}-${Math.floor(100 + Math.random() * 900)}`,
+      tokenNumber: `${dept.slice(0, 3).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`,
       patientPublicId: activePatient.id,
       department: dept,
       priorityFlag: activePatient.age >= 60 || activePatient.accessibility.mobility === 'wheelchair',
@@ -399,10 +455,15 @@ export const DoctorConsole: React.FC = () => {
     };
 
     storageService.enqueue(newQueueItem);
-    setOrderSuccessMsg(`Diagnostic order dispatched to ${dept} department queue.`);
+    setOrderSuccessMsg(
+      duplicateWarning 
+        ? `Override recorded in tamper-evident hash chain. Order dispatched to ${dept} department queue.`
+        : `Diagnostic order dispatched to ${dept} department queue.`
+    );
     setSelectedTestToOrder('');
     setDuplicateWarning(null);
     setOverrideReason('');
+    setNoReceiptFoundNotice(false);
   };
 
   // 5. Generate AI Clinical Brief
@@ -733,10 +794,17 @@ export const DoctorConsole: React.FC = () => {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                          <span>{isVerified ? t('common.verified') : t('common.unverified')}</span>
-                        </div>
+                        {isVerified ? (
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                            <span>Signature Verified (ECDSA P-256)</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-300">
+                            <AlertOctagon className="w-4 h-4 text-rose-600" />
+                            <span>unverified receipt: do not rely</span>
+                          </div>
+                        )}
                       </div>
                     );
                   })
@@ -756,6 +824,16 @@ export const DoctorConsole: React.FC = () => {
                 <p className="text-xs text-slate-500">
                   Select a diagnostic procedure. The offline engine warns if an equivalent test exists within the clinical window.
                 </p>
+              </div>
+
+              {/* Prototype Shortcut Notice (A6) */}
+              <div className="text-[11px] text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex items-center gap-2">
+                <span className="font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded text-[10px] shrink-0">
+                  Prototype Shortcut
+                </span>
+                <span>
+                  Order test name transmitted in plaintext for prototype demo; production would encrypt order to department public key.
+                </span>
               </div>
 
               {orderSuccessMsg && (
@@ -780,9 +858,11 @@ export const DoctorConsole: React.FC = () => {
                   <option value="LAB-HBA1C">Glycated Hemoglobin (HbA1c) — ₹550 [90-day window]</option>
                   <option value="LAB-LIPID-PROFILE">Fasting Lipid Profile — ₹650 [90-day window]</option>
                   <option value="LAB-CREATININE">Serum Creatinine & eGFR — ₹250 [30-day window]</option>
+                  <option value="LAB-HIV-ELISA">🔒 HIV 1 & 2 Antibody ELISA [Sensitive category]</option>
+                  <option value="LAB-HBSAG-RAPID">🔒 Hepatitis B Surface Antigen [Sensitive category]</option>
                 </select>
 
-                {!duplicateWarning && selectedTestToOrder && (
+                {!duplicateWarning && !sensitivePinRequired && selectedTestToOrder && (
                   <button
                     type="button"
                     onClick={handleConfirmOrder}
@@ -793,24 +873,75 @@ export const DoctorConsole: React.FC = () => {
                 )}
               </div>
 
+              {/* A4: Sensitive-Category Test requires PIN unlock */}
+              {sensitivePinRequired && (
+                <div className="rounded-2xl p-5 bg-rose-50 border-2 border-rose-300 space-y-3 shadow-xs">
+                  <div className="flex items-start gap-3">
+                    <AlertOctagon className="w-6 h-6 text-rose-600 shrink-0 mt-0.5" />
+                    <div>
+                      <h4 className="text-sm font-bold text-rose-950">
+                        history check needs patient PIN
+                      </h4>
+                      <p className="text-xs text-rose-800 mt-1">
+                        Ordering a sensitive-category test ({selectedTestToOrder}) requires patient PIN authorization. Prior test receipts in sensitive categories are protected and cannot be checked offline without an active unlocked session.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleTapCardPrompt}
+                    className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm"
+                  >
+                    <Key className="w-4 h-4" />
+                    <span>Prompt Patient to Enter PIN</span>
+                  </button>
+                </div>
+              )}
+
+              {/* A5: No Receipt Found Informative Notice */}
+              {noReceiptFoundNotice && !duplicateWarning && !sensitivePinRequired && (
+                <div className="rounded-xl p-4 bg-slate-50 border border-slate-200 text-slate-700 text-xs flex items-start gap-2.5">
+                  <Info className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold text-slate-900">
+                      No recent receipt on this card.
+                    </span>{' '}
+                    <span>Absence of a receipt does not prove the test was not done.</span>
+                  </div>
+                </div>
+              )}
+
               {/* HERO DUPLICATE WARNING BANNER (Never blocks - warns prominently with prior decrypted report) */}
               {duplicateWarning && (
                 <div className="rounded-2xl p-6 bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-400 space-y-4 shadow-sm animate-pulse">
                   <div className="flex items-start gap-3">
                     <ShieldAlert className="w-7 h-7 text-amber-600 shrink-0 mt-0.5" />
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                    <div className="space-y-1.5 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-900 text-xs font-black uppercase tracking-wider">
                           {t('doctor.duplicateWarningHeader')}
                         </span>
+                        {/* A2: Signature Verified Badge */}
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1 border border-emerald-300">
+                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Signature Verified (ECDSA P-256)</span>
+                        </span>
                         <span className="text-xs text-amber-800 font-bold">
-                          Averts unnecessary ₹{duplicateWarning.rule.estCostInr.toLocaleString()} repeat cost
+                          [Assumption] Averts unnecessary ₹{duplicateWarning.rule.estCostInr.toLocaleString()} repeat cost
                         </span>
                       </div>
+
+                      {/* A2: Test, Issuing Hospital, Date, Days Ago */}
                       <p className="text-sm font-bold text-amber-950">
-                        Verified {duplicateWarning.receipt.testName} was performed {duplicateWarning.daysAgo} days ago at {duplicateWarning.receipt.issuerHospitalName}.
+                        Verified {duplicateWarning.receipt.testName} ({duplicateWarning.receipt.testCode}) was performed {duplicateWarning.daysAgo} days ago on {duplicateWarning.receipt.performedAt.slice(0, 10)} at {duplicateWarning.receipt.issuerHospitalName}.
                       </p>
-                      <p className="text-xs text-amber-800">
+
+                      {/* A2: Report Hash */}
+                      <div className="text-[11px] font-mono text-amber-900 bg-amber-100/80 px-2.5 py-1 rounded-md border border-amber-200 break-all">
+                        Report SHA-256 Hash: <strong className="text-slate-900">{duplicateWarning.receipt.reportHash}</strong>
+                      </div>
+
+                      <p className="text-xs text-amber-800 pt-1">
                         Routine repeat window for this test is <strong>{duplicateWarning.rule.recencyDays} days</strong>. {duplicateWarning.rule.clinicalNote}
                       </p>
                     </div>
@@ -921,13 +1052,21 @@ export const DoctorConsole: React.FC = () => {
                 </button>
               </div>
 
+              {/* A8: Required Cloud Model & Data Minimization Notice */}
+              <div className="text-[11px] text-purple-900 bg-purple-100/70 p-3 rounded-xl border border-purple-200">
+                <strong>Privacy Architecture Notice:</strong> {AI_BRIEF_MODEL_NOTICE}
+              </div>
+
               {aiBrief && (
                 <div className="p-5 rounded-2xl bg-purple-50/70 border border-purple-200 space-y-4">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-purple-200 text-purple-900">
                       {briefSource === 'gemini' 
                         ? 'AI Decision Support (Gemini) — Clinician Must Verify' 
-                        : 'Rule-Based Local Fallback (Offline Mode)'}
+                        : 'Rule-based summary (AI unavailable)'}
+                    </span>
+                    <span className="text-xs font-bold text-purple-950">
+                      Clinician decides
                     </span>
                   </div>
 
@@ -1018,60 +1157,109 @@ export const DoctorConsole: React.FC = () => {
                 ))}
               </div>
 
-              {/* Prescription Form */}
-              <form onSubmit={handleAddPrescription} className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {t('doctor.drugName')} *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={drugName}
-                    onChange={(e) => setDrugName(e.target.value)}
-                    placeholder="e.g. Paracetamol"
-                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
-                  />
-                </div>
+              {/* A7: Deterministic Allergy-String Match & Seeded Stock Check */}
+              {(() => {
+                const normDrug = drugName.toLowerCase().trim();
+                const detectedAllergy = activePatient?.drugAllergies.find((allergy) => {
+                  const normAllergy = allergy.toLowerCase().trim();
+                  if (!normDrug) return false;
+                  if (normDrug.includes(normAllergy) || normAllergy.includes(normDrug)) return true;
+                  if (normAllergy.includes('penicillin') && (normDrug.includes('amox') || normDrug.includes('penicillin') || normDrug.includes('ampicillin'))) return true;
+                  if (normAllergy.includes('nsaid') && (normDrug.includes('ibuprofen') || normDrug.includes('aspirin') || normDrug.includes('diclofenac'))) return true;
+                  if (normAllergy.includes('sulfa') && (normDrug.includes('sulfa') || normDrug.includes('bactrim'))) return true;
+                  if (normAllergy.includes('beta-blocker') && (normDrug.includes('lol') || normDrug.includes('atenolol') || normDrug.includes('metoprolol'))) return true;
+                  return false;
+                });
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {t('doctor.dosage')}
-                  </label>
-                  <input
-                    type="text"
-                    value={dosage}
-                    onChange={(e) => setDosage(e.target.value)}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
-                  />
-                </div>
+                const stockEntry = Object.entries(SEEDED_PHARMACY_STOCK).find(([k]) => normDrug.includes(k));
+                const stockStatus = stockEntry 
+                  ? (stockEntry[1].inStock ? (stockEntry[1].quantity < 50 ? 'Low Stock' : 'In Stock') : 'Out of Stock')
+                  : null;
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {t('doctor.frequency')}
-                  </label>
-                  <select
-                    value={frequency}
-                    onChange={(e) => setFrequency(e.target.value)}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
-                  >
-                    <option value="1-0-1">1-0-1 (Morning & Night)</option>
-                    <option value="1-0-0">1-0-0 (Morning only)</option>
-                    <option value="0-0-1">0-0-1 (Night only)</option>
-                    <option value="1-1-1">1-1-1 (Thrice daily)</option>
-                  </select>
-                </div>
+                return (
+                  <div className="space-y-3">
+                    {detectedAllergy && (
+                      <div className="p-3.5 rounded-xl bg-rose-50 border-2 border-rose-300 text-rose-900 text-xs font-bold flex items-start gap-2.5">
+                        <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <div>
+                          <span>⚠️ Potential Allergy Match: Patient has documented allergy to <strong>{detectedAllergy}</strong>.</span>
+                          <span className="block text-[11px] font-normal text-rose-700 mt-0.5">
+                            decision support: clinician validates (no interaction rules)
+                          </span>
+                        </div>
+                      </div>
+                    )}
 
-                <div>
-                  <button
-                    type="submit"
-                    className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-sm flex items-center justify-center gap-1.5"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Send Rx</span>
-                  </button>
-                </div>
-              </form>
+                    {/* Prescription Form */}
+                    <form onSubmit={handleAddPrescription} className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+                      <div className="md:col-span-2 space-y-1">
+                        <div className="flex items-center justify-between">
+                          <label className="block text-xs font-bold text-slate-700">
+                            {t('doctor.drugName')} *
+                          </label>
+                          {stockStatus && (
+                            <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
+                              stockStatus === 'In Stock' 
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                                : stockStatus === 'Low Stock' 
+                                ? 'bg-amber-50 text-amber-700 border-amber-200' 
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                            }`}>
+                              {stockStatus} (demo data)
+                            </span>
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          required
+                          value={drugName}
+                          onChange={(e) => setDrugName(e.target.value)}
+                          placeholder="e.g. Paracetamol"
+                          className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          {t('doctor.dosage')}
+                        </label>
+                        <input
+                          type="text"
+                          value={dosage}
+                          onChange={(e) => setDosage(e.target.value)}
+                          className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          {t('doctor.frequency')}
+                        </label>
+                        <select
+                          value={frequency}
+                          onChange={(e) => setFrequency(e.target.value)}
+                          className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
+                        >
+                          <option value="1-0-1">1-0-1 (Morning & Night)</option>
+                          <option value="1-0-0">1-0-0 (Morning only)</option>
+                          <option value="0-0-1">0-0-1 (Night only)</option>
+                          <option value="1-1-1">1-1-1 (Thrice daily)</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <button
+                          type="submit"
+                          className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-sm flex items-center justify-center gap-1.5"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Send Rx</span>
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                );
+              })()}
 
               {/* Active Prescriptions Table */}
               {prescriptions.length > 0 && (

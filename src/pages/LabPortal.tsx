@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { 
   FlaskConical, 
   KeyRound, 
@@ -96,6 +97,7 @@ const LAB_PRESETS: Record<string, LabResultPreset> = {
 };
 
 export const LabPortal: React.FC = () => {
+  const { t } = useTranslation();
   // Storage data
   const [patients, setPatients] = useState<Patient[]>([]);
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -237,13 +239,13 @@ export const LabPortal: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold text-slate-900">Lab Diagnostic & Specimen Desk</h1>
+              <h1 className="text-xl font-bold text-slate-900">{t('lab.title')}</h1>
               <span className="px-2 py-0.5 text-[11px] font-semibold tracking-wide uppercase bg-emerald-50 text-emerald-700 border border-emerald-200 rounded">
                 Operational Terminal
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Pick specimen orders, enter structured results, encrypt to patient key, and sign ECDSA receipts.
+              {t('lab.subtitle')}
             </p>
           </div>
         </div>

@@ -21,7 +21,7 @@ export const DemoDrawer: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState<boolean>(() => {
     const saved = localStorage.getItem('carereceipt_demo_mode');
-    return saved !== null ? saved === 'true' : true;
+    return saved !== null ? saved === 'true' : false;
   });
   const [queueCount, setQueueCount] = useState<number>(0);
   const location = useLocation();

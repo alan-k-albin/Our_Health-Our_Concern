@@ -38,7 +38,7 @@ export const Home: React.FC = () => {
   // Demo Mode toggle
   const [isDemoMode, setIsDemoMode] = useState<boolean>(() => {
     const saved = localStorage.getItem('carereceipt_demo_mode');
-    return saved !== null ? saved === 'true' : true;
+    return saved !== null ? saved === 'true' : false;
   });
 
   useEffect(() => {
@@ -143,12 +143,12 @@ export const Home: React.FC = () => {
   ];
 
   const heroSteps = [
-    { num: '1', title: 'Tap Card at Kiosk', desc: 'Select OPD or department at /kiosk', route: '/kiosk' },
-    { num: '2', title: 'Doctor Order Entry', desc: 'Doctor opens /doctor and attempts to order MRI Brain', route: '/doctor' },
-    { num: '3', title: 'Duplicate Warning', desc: 'Offline warning flags scan done 12 days ago, saving ₹4,500', route: '/doctor' },
-    { num: '4', title: 'PIN Decryption', desc: 'Enter 6-digit PIN to decrypt prior scan in-memory (10m session)', route: '/doctor' },
-    { num: '5', title: 'AI Clinical Brief', desc: 'Gemini serverless brief synthesizes lab trends & prior scans', route: '/doctor' },
-    { num: '6', title: 'Lab Issues Receipt', desc: 'Lab at /lab signs result; doctor console syncs in real-time', route: '/lab' },
+    { num: '1', title: 'Tap Card at Kiosk', desc: 'Select Ananya Sen (P-1005) or Priya Nair (deaf) at /kiosk', route: '/kiosk' },
+    { num: '2', title: 'Doctor Order Entry', desc: 'Doctor opens /doctor with Ananya Sen and attempts to order MRI Brain', route: '/doctor' },
+    { num: '3', title: 'Duplicate Warning', desc: 'Offline warning flags scan done 12 days ago at Apex Diagnostic, saving [Assumption] ₹4,500', route: '/doctor' },
+    { num: '4', title: 'PIN Decryption', desc: "Enter Ananya's 6-digit PIN to decrypt prior MRI findings in-memory (10m session)", route: '/doctor' },
+    { num: '5', title: 'AI Clinical Brief', desc: 'Gemini serverless brief synthesizes lab trends & prior scans with rule-based fallback', route: '/doctor' },
+    { num: '6', title: 'Lab Issues Receipt', desc: 'Lab at /lab signs result with ECDSA; doctor console syncs in real-time', route: '/lab' },
   ];
 
   return (

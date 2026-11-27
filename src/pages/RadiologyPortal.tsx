@@ -351,6 +351,12 @@ export const RadiologyPortal: React.FC = () => {
               </button>
             </div>
 
+            {/* Step 4: Visible order text prototype notice */}
+            <div className="text-[11px] text-amber-800 bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200 flex items-center gap-1.5 font-medium">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-700" />
+              <span>Demo: order text is not encrypted in this prototype</span>
+            </div>
+
             {queue.length === 0 ? (
               <div className="text-xs text-slate-400 py-6 text-center border border-dashed border-slate-200 rounded-lg">
                 No orders waiting in X-Ray, CT, or MRI queues. Select patient below for walk-in scan.

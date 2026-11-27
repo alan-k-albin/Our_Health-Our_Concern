@@ -1193,13 +1193,13 @@ export const DoctorConsole: React.FC = () => {
                 </p>
               </div>
 
-              {/* Prototype Shortcut Notice (A6) */}
-              <div className="text-[11px] text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex items-center gap-2">
-                <span className="font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded text-[10px] shrink-0">
-                  Prototype Shortcut
+              {/* Prototype Shortcut Notice (A6 & Step 4) */}
+              <div className="text-[11px] text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200 flex items-center gap-2">
+                <span className="font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded text-[10px] shrink-0">
+                  Prototype Notice
                 </span>
-                <span>
-                  Order test name transmitted in plaintext for prototype demo; production would encrypt order to department public key.
+                <span className="font-medium">
+                  Demo: order text is not encrypted in this prototype
                 </span>
               </div>
 

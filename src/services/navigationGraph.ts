@@ -133,13 +133,20 @@ export const HOSPITAL_NODES: Record<string, MapNode> = {
   },
 };
 
-// Aliases for seamless routing integration
+// Aliases for seamless routing integration across departments
 export const NODE_ALIASES: Record<string, string> = {
   entrance: 'kiosk',
   opd: 'opd1',
+  cardiology: 'opd1',
+  pediatrics: 'opd1',
+  orthopedics: 'opd2',
+  ent: 'opd2',
+  lab: 'lab',
+  'x-ray': 'radiology',
   xray: 'radiology',
   ct: 'radiology',
   mri: 'radiology',
+  pharmacy: 'pharmacy',
 };
 
 // ============================================================================

@@ -43,13 +43,13 @@ interface DepartmentCard {
 const DEPARTMENTS: DepartmentCard[] = [
   { id: 'OPD', icon: Stethoscope, color: 'bg-blue-600', room: 'Room 102', route: 'Ground Floor, Corridor A' },
   { id: 'Orthopedics', icon: Activity, color: 'bg-emerald-600', room: 'Room 108', route: 'Ground Floor, Wing B' },
-  { id: 'Cardiology', icon: HeartPulse, color: 'bg-rose-600', room: 'Room 204', route: 'Elevator B -> Floor 2 -> Room 204 (All ramps, zero steps)' },
+  { id: 'Cardiology', icon: HeartPulse, color: 'bg-rose-600', room: 'Consultation Room 1', route: 'Ground Floor, North Clinic Wing (Step-free via Platform Lift)' },
   { id: 'Pediatrics', icon: Baby, color: 'bg-amber-600', room: 'Room 115', route: 'Ground Floor, Child Wing' },
-  { id: 'ENT', icon: Eye, color: 'bg-purple-600', room: 'Room 210', route: 'Elevator A -> Floor 2' },
+  { id: 'ENT', icon: Eye, color: 'bg-purple-600', room: 'Consultation Room 2', route: 'Ground Floor, East Clinic Wing (Step-free corridor)' },
   { id: 'Lab', icon: FlaskConical, color: 'bg-teal-600', room: 'Room 105', route: 'Ground Floor, Central Diagnostic Hall' },
   { id: 'X-Ray', icon: ScanLine, color: 'bg-indigo-600', room: 'Imaging 1', route: 'Ground Floor, Radiology Block' },
   { id: 'CT', icon: ScanLine, color: 'bg-cyan-600', room: 'CT Suite 1', route: 'Ground Floor, Radiology Block Wing C' },
-  { id: 'MRI', icon: ScanLine, color: 'bg-violet-600', room: 'MRI Unit 2', route: 'Basement Level 1 -> Lift C (Zero magnetic metallic items)' },
+  { id: 'MRI', icon: ScanLine, color: 'bg-violet-600', room: 'MRI Suite', route: 'Ground Floor, Radiology Block (Zero magnetic metallic items)' },
   { id: 'Pharmacy', icon: Pill, color: 'bg-orange-600', room: 'Counter 3', route: 'Main Exit Lobby' },
 ];
 
@@ -314,7 +314,7 @@ export const Kiosk: React.FC = () => {
           </div>
           {needsWheelchairRoute && (
             <div className="font-bold my-1 text-[10px]">
-              STEP-FREE ROUTE: Elevator B -&gt; Floor 2 -&gt; Room 204 (All ramps)
+              STEP-FREE ROUTE: Ground Floor Corridor via Platform Lift (All ramps)
             </div>
           )}
           <div className="text-center text-[9px] mt-2">

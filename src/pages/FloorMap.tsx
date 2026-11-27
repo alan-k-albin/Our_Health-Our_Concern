@@ -190,7 +190,7 @@ export const FloorMap: React.FC = () => {
             >
               <div className="flex items-center gap-1.5">
                 <ArrowUpDown className={`w-4 h-4 ${liftOutOfService ? 'text-amber-600' : 'text-slate-400'}`} />
-                <span>Lift Out of Service</span>
+                <span>Platform Lift Out of Service</span>
               </div>
               <span
                 className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
@@ -205,10 +205,14 @@ export const FloorMap: React.FC = () => {
           </div>
         </div>
 
-        {/* Metric Disclaimer Banner (C1) */}
-        <div className="mt-4 p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-2 text-xs text-slate-500">
-          <Info className="w-4 h-4 text-slate-400 shrink-0" />
-          <span>Every distance and clear width metric is a <strong>placeholder / synthetic assumption, facilities team to validate</strong>.</span>
+        {/* Metric Disclaimer Banner (C1 & Step 5 single floor context) */}
+        <div className="mt-4 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-xs text-slate-600">
+          <div className="flex items-center gap-2">
+            <Info className="w-4 h-4 text-sky-600 shrink-0" />
+            <span>
+              <strong>Single Ground Floor Plan:</strong> The platform lift spans the split-level transit ramp between the lower waiting hall and elevated north consultation corridor. Distances and widths are <strong>placeholder / synthetic assumptions, facilities team to validate</strong>.
+            </span>
+          </div>
         </div>
       </div>
 

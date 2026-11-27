@@ -143,14 +143,12 @@ export const AdminProof: React.FC = () => {
     const mriCost = DUPLICATE_RULES['RAD-MRI-BRAIN']?.estCostInr || 4500;
     const hba1cCost = DUPLICATE_RULES['LAB-HBA1C']?.estCostInr || 550;
 
-    // Simulated cohort of 1,000 OPD visits in a district hospital
-    const cohortOpdVisits = 1000;
-    const avgDuplicateRate = 0.147; // 14.7% baseline duplicate diagnostic rate from literature assumption
-    const estimatedAvertedCount = Math.round(cohortOpdVisits * avgDuplicateRate);
-    const avgTestCost = 2100;
-    const totalRupeesSaved = estimatedAvertedCount * avgTestCost;
+    // Illustrative assumption (hypothetical 100 averted tests in a 1,000 OPD visit cohort)
+    const estimatedAvertedCount = 100;
+    const avgTestCost = 2100; // placeholder assumption
+    const totalRupeesSaved = estimatedAvertedCount * avgTestCost; // placeholder assumption
     // Illustrative assumption applied ONLY to ionizing scans (CT & X-Ray); MRI and blood tests carry 0 mSv
-    const radiationDosageAvoidedMsv = 48.5;
+    const radiationDosageAvoidedMsv = 48.5; // illustrative assumption, unverified
 
     return {
       avertedCount: estimatedAvertedCount,
@@ -223,9 +221,9 @@ export const AdminProof: React.FC = () => {
         <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 flex items-start gap-2.5">
           <Info className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
           <div className="space-y-0.5">
-            <span className="font-bold text-slate-900">Stored Metadata Specification:</span>
+            <span className="font-bold text-slate-900">Stored Metadata Specification & Central Receipts Notice:</span>
             <p className="leading-relaxed">
-              Stored medical records contain AES-GCM 256 ciphertext. Plaintext metadata stored centrally is strictly limited to operational routing fields: queue token number, department code, priority flag, alert mode, public IDs, and creation timestamps.
+              Stored medical records contain AES-GCM 256 ciphertext. Signed diagnostic receipt headers in the central receipts store (receipt ID, patient public ID, test code, test name, category, issuer hospital ID, and report hash) are visible centrally in plaintext to enable offline duplicate checking and institutional verification. Detailed clinical observations, narrative findings, and quantitative values are NEVER stored in plaintext centrally; they reside strictly encrypted to the patient's ECDH public key.
             </p>
           </div>
         </div>
@@ -395,7 +393,7 @@ export const AdminProof: React.FC = () => {
               [Assumption] Model: 1,000 OPD visits
             </div>
             <p className="text-[11px] text-slate-500 leading-tight">
-              Assumes 14.7% baseline redundant test orders averted at avg ₹2,100 per diagnostic episode.
+              Illustrative assumption: hypothetical 100 averted duplicate test orders at placeholder ₹2,100 assumption per episode.
             </p>
           </div>
 
@@ -411,10 +409,10 @@ export const AdminProof: React.FC = () => {
               {impactMetrics.avertedCount} Tests
             </div>
             <div className="text-[10px] font-mono text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 inline-block">
-              [Assumption] 14.7% literature rate
+              [Illustrative assumption, unverified]
             </div>
             <p className="text-[11px] text-slate-500 leading-tight">
-              Averting unnecessary repeat MRI Brain (₹4,500), CT Chest (₹3,200), and HbA1c (₹550).
+              Averting unnecessary repeat MRI Brain (₹4,500 [placeholder]), CT Chest (₹3,200 [placeholder]), and HbA1c (₹550 [placeholder]).
             </p>
           </div>
 

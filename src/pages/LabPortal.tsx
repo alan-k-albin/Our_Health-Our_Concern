@@ -561,7 +561,7 @@ export const LabPortal: React.FC = () => {
                 <div className="flex items-center gap-2.5 text-emerald-900">
                   <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
                   <div>
-                    <h3 className="text-sm font-bold">Lab Receipt Cryptographically Signed & Dispatched</h3>
+                    <h3 className="text-sm font-bold">Lab Receipt Cryptographically Signed & Issued</h3>
                     <p className="text-xs text-emerald-800">
                       Issued into patient <span className="font-mono font-semibold">{issuedReceipt.patientPublicId}</span>'s card wallet.
                     </p>

@@ -267,18 +267,23 @@ export const DoctorConsole: React.FC = () => {
       setReceipts(patientReceipts);
 
       // Verify all receipts offline using bundled hospital public keys
+      // A3: Revoked card shows unverified receipt state and never counts as duplicate
       const verifiedSet = new Set<string>();
-      Promise.all(
-        patientReceipts.map(async (r) => {
-          const hospital = HOSPITAL_REGISTRY.get(r.issuerHospitalId);
-          if (hospital) {
-            const valid = await verifyReceipt(r, hospital.publicKeyJwk);
-            if (valid) verifiedSet.add(r.receiptId);
-          }
-        })
-      ).then(() => {
-        setVerifiedReceiptIds(verifiedSet);
-      });
+      if (!p.isRevoked) {
+        Promise.all(
+          patientReceipts.map(async (r) => {
+            const hospital = HOSPITAL_REGISTRY.get(r.issuerHospitalId);
+            if (hospital) {
+              const valid = await verifyReceipt(r, hospital.publicKeyJwk);
+              if (valid) verifiedSet.add(r.receiptId);
+            }
+          })
+        ).then(() => {
+          setVerifiedReceiptIds(verifiedSet);
+        });
+      } else {
+        setVerifiedReceiptIds(new Set());
+      }
     }
 
     // Lock previous session when switching patients
@@ -556,8 +561,8 @@ export const DoctorConsole: React.FC = () => {
     storageService.enqueue(newQueueItem);
     setOrderSuccessMsg(
       duplicateWarning 
-        ? `Override recorded in tamper-evident hash chain. Order dispatched to ${dept} department queue.`
-        : `Diagnostic order dispatched to ${dept} department queue.`
+        ? `Override recorded in tamper-evident hash chain. Order sent to ${dept} department queue.`
+        : `Diagnostic order sent to ${dept} department queue.`
     );
     setSelectedTestToOrder('');
     setDuplicateWarning(null);
@@ -1246,7 +1251,7 @@ export const DoctorConsole: React.FC = () => {
                         : 'Rule-based summary (AI unavailable)'}
                     </span>
                     <span className="text-xs font-bold text-purple-950">
-                      Clinician decides
+                      Clinician decides. AI output not clinically validated.
                     </span>
                   </div>
 

@@ -474,7 +474,7 @@ export const RadiologyPortal: React.FC = () => {
               <div>
                 <h2 className="text-base font-bold text-slate-900">Radiological Impression & Modality Report</h2>
                 <p className="text-xs text-slate-500">
-                  Full scan observations encrypted to patient's public key; tamper-proof signed receipt dispatched to card inbox.
+                  Full scan observations encrypted to patient's public key; tamper-proof signed receipt issued to card store.
                 </p>
               </div>
               <span className="text-xs font-mono text-slate-400 bg-slate-100 px-2 py-1 rounded">
@@ -639,7 +639,7 @@ export const RadiologyPortal: React.FC = () => {
                 <div className="flex items-center gap-2.5 text-cyan-950">
                   <CheckCircle2 className="w-5 h-5 text-cyan-700 shrink-0" />
                   <div>
-                    <h3 className="text-sm font-bold">Radiology Scan Cryptographically Signed & Dispatched</h3>
+                    <h3 className="text-sm font-bold">Radiology Scan Cryptographically Signed & Issued</h3>
                     <p className="text-xs text-cyan-800">
                       Receipt registered for patient <span className="font-mono font-semibold">{issuedReceipt.patientPublicId}</span>.
                     </p>

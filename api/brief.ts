@@ -71,7 +71,7 @@ CRITICAL CLINICAL & SECURITY RULES:
   "lab_trends": ["max 3 bullets with source reference"],
   "recent_scans": ["max 3 bullets with source reference"],
   "duplicate_warnings": ["max 3 bullets with source reference highlighting tests done recently"],
-  "notice": "Clinician decides. Decision-support only, no diagnosis."
+  "notice": "Clinician decides. AI output not clinically validated."
 }`;
 
     const response = await fetch(url, {

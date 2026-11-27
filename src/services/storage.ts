@@ -44,8 +44,11 @@ class StorageService {
   public async initStorage(forceReset = false): Promise<void> {
     if (typeof window === 'undefined') return;
 
-    if (this.isInitializing && !forceReset) {
-      return this.isInitializing;
+    if (this.isInitializing) {
+      await this.isInitializing;
+      if (!forceReset && localStorage.getItem(STORAGE_KEYS.INITIALIZED)) {
+        return;
+      }
     }
 
     const isInitialized = localStorage.getItem(STORAGE_KEYS.INITIALIZED);

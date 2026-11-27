@@ -120,7 +120,7 @@ export function generateRuleBasedFallbackBrief(
     lab_trends: labTrends.slice(0, 3),
     recent_scans: recentScans.slice(0, 3),
     duplicate_warnings: duplicateWarnings.slice(0, 3),
-    notice: 'Clinician decides. Decision-support only, no diagnosis. (Rule-based summary (AI unavailable))',
+    notice: 'Clinician decides. Decision-support only, no diagnosis. AI output not clinically validated. (Rule-based summary (AI unavailable))',
   };
 }
 
@@ -148,7 +148,7 @@ export function validateBriefSchema(data: any): AIBriefResponse | null {
     lab_trends: data.lab_trends.slice(0, 3),
     recent_scans: data.recent_scans.slice(0, 3),
     duplicate_warnings: data.duplicate_warnings.slice(0, 3),
-    notice: 'Clinician decides. Decision-support only, no diagnosis.',
+    notice: 'Clinician decides. Decision-support only, no diagnosis. AI output not clinically validated.',
   };
 }
 

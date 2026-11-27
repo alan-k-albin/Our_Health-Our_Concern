@@ -65,7 +65,7 @@ class LiveTraceService {
         summary = `AI Brief completed in ${rawPayload.latencyMs ?? 0}ms (source: ${rawPayload.source ?? 'gemini'})`;
         break;
       case 'AI_REQUEST_FALLBACK':
-        summary = `AI Brief fallback engaged: ${rawPayload.reason ?? 'latency'} (${rawPayload.latencyMs ?? 0}ms)`;
+        summary = `AI Brief fallback engaged: ${rawPayload.fallbackReason || rawPayload.reason || 'not_configured'} (${rawPayload.latencyMs ?? 0}ms)`;
         break;
       case 'TREND_FINDINGS_COMPUTED':
         summary = `Deterministic trend engine: ${rawPayload.analyteCount ?? 0} analytes evaluated, ${rawPayload.flaggedCount ?? 0} sustained drift flags`;

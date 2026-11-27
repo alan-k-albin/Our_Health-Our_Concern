@@ -3,6 +3,7 @@ import { analyzeBiomarkerTrajectory, analyzeAllBiomarkerTrends, BiomarkerObserva
 import { 
   verifyAiNumbersAgainstFindings, 
   validateBriefSchema, 
+  validateBriefSchemaDetailed,
   prepareMinimizedClinicalContext, 
   generateRuleBasedFallbackBrief 
 } from '../services/aiBrief';
@@ -127,13 +128,25 @@ describe('Part F: AI Reasoning Layer & Clinical Guardrails (F10)', () => {
 
       const result = validateBriefSchema(fakeAiPayload, inputContext);
       expect(result).toBeNull();
+
+      // Detailed validation reports number_mismatch
+      const detailed = validateBriefSchemaDetailed(fakeAiPayload, inputContext);
+      expect(detailed.brief).toBeNull();
+      expect(detailed.errorReason).toBe('number_mismatch');
+
+      // Malformed schema reports schema_invalid
+      const malformed = validateBriefSchemaDetailed({ bad: true });
+      expect(malformed.brief).toBeNull();
+      expect(malformed.errorReason).toBe('schema_invalid');
     });
 
-    it('generates a transparent rule-based fallback when AI fails', () => {
+    it('generates a transparent rule-based fallback when AI fails with specific reason', () => {
       const patient = storageService.getPatient('P-1004')!;
-      const fallback = generateRuleBasedFallbackBrief(patient, [], []);
+      const fallback = generateRuleBasedFallbackBrief(patient, [], [], 'timeout');
 
       expect(fallback.notice).toContain('Rule-based summary (AI unavailable)');
+      expect(fallback.status).toBe('Fallback used: timeout');
+      expect(fallback.fallbackReason).toBe('timeout');
       expect(fallback.lab_trends.length).toBeGreaterThan(0);
       expect(fallback.chronic_conditions_allergies.length).toBeGreaterThan(0);
     });

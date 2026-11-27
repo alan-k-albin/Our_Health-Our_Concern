@@ -172,6 +172,15 @@ export interface AuditLogEntry {
   currentHash: string;
 }
 
+export type FallbackReason = 
+  | 'timeout' 
+  | 'http_error' 
+  | 'schema_invalid' 
+  | 'number_mismatch' 
+  | 'not_configured';
+
+export type BriefStatus = 'AI response used' | `Fallback used: ${FallbackReason}`;
+
 export interface AIBriefResponse {
   chronic_conditions_allergies: string[];
   lab_trends: string[];
@@ -180,4 +189,6 @@ export interface AIBriefResponse {
   explanation?: string;
   suggested_questions?: string[];
   notice: string; // "Clinician decides. AI output not clinically validated."
+  status?: BriefStatus;
+  fallbackReason?: FallbackReason;
 }

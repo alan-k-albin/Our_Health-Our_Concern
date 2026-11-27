@@ -749,7 +749,7 @@ export const DoctorConsole: React.FC = () => {
     try {
       const brief = await fetchClinicalBrief(activePatient, decryptedRecords, receipts);
       setAiBrief(brief);
-      setBriefSource(brief.notice.includes('Rule-based') ? 'fallback' : 'gemini');
+      setBriefSource(brief.status === 'AI response used' ? 'gemini' : 'fallback');
     } catch {
       // Handled internally by fetchClinicalBrief fallback
     } finally {
@@ -1501,6 +1501,18 @@ export const DoctorConsole: React.FC = () => {
                   <p className="text-[11px] text-purple-800/80 italic border-t border-purple-200/60 pt-2">
                     Notice: {aiBrief.notice || t('doctor.briefDisclaimer')}
                   </p>
+
+                  {/* Step 6: AI Status Line ("AI response used" or "Fallback used: <reason>") */}
+                  <div className="pt-2 border-t border-purple-200/70 flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-700">AI Engine Execution:</span>
+                    <span className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold ${
+                      aiBrief.status === 'AI response used'
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                        : 'bg-amber-100 text-amber-900 border border-amber-300'
+                    }`}>
+                      {aiBrief.status || (aiBrief.notice.includes('Rule-based') ? 'Fallback used: not_configured' : 'AI response used')}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>

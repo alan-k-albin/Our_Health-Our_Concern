@@ -1,4 +1,4 @@
-import { AIBriefResponse, DecryptedRecordPayload, TestReceipt, Patient } from '../types';
+import { AIBriefResponse, DecryptedRecordPayload, TestReceipt, Patient, FallbackReason } from '../types';
 import { DUPLICATE_RULES } from '../config/duplicateRules';
 import { analyzeAllBiomarkerTrends } from './trendEngine';
 import { liveTraceService } from './liveTrace';
@@ -120,7 +120,8 @@ export function verifyAiNumbersAgainstFindings(aiText: string, inputFindingsText
 export function generateRuleBasedFallbackBrief(
   patient: Patient,
   decryptedRecords: DecryptedRecordPayload[],
-  receipts: TestReceipt[]
+  receipts: TestReceipt[],
+  fallbackReason: FallbackReason = 'not_configured'
 ): AIBriefResponse {
   const now = Date.now();
 
@@ -190,17 +191,21 @@ export function generateRuleBasedFallbackBrief(
     explanation: 'Deterministic clinical summary compiled from encrypted card records.',
     suggested_questions: ['Review medication adherence', 'Assess clinical stability'],
     notice: 'Clinician decides. Decision-support only, no diagnosis. AI output not clinically validated. (Rule-based summary (AI unavailable))',
+    status: `Fallback used: ${fallbackReason}`,
+    fallbackReason,
   };
 }
 
 /**
- * Validates the schema of response from /api/brief
+ * Validates the schema of response from /api/brief with specific error diagnosis
  */
-export function validateBriefSchema(
+export function validateBriefSchemaDetailed(
   data: any,
   inputFindingsText?: string
-): AIBriefResponse | null {
-  if (!data || typeof data !== 'object') return null;
+): { brief: AIBriefResponse | null; errorReason?: 'schema_invalid' | 'number_mismatch' } {
+  if (!data || typeof data !== 'object') {
+    return { brief: null, errorReason: 'schema_invalid' };
+  }
 
   const isStringArray = (arr: any) =>
     Array.isArray(arr) && arr.every((item) => typeof item === 'string');
@@ -212,7 +217,7 @@ export function validateBriefSchema(
     !isStringArray(data.duplicate_warnings) ||
     typeof data.notice !== 'string'
   ) {
-    return null;
+    return { brief: null, errorReason: 'schema_invalid' };
   }
 
   // Guard (F4): Validate that every number in the AI text appears in input findings
@@ -228,19 +233,32 @@ export function validateBriefSchema(
 
     const isValidNumbers = verifyAiNumbersAgainstFindings(combinedAiText, inputFindingsText);
     if (!isValidNumbers) {
-      return null; // Discard AI response if unauthorized numbers exist
+      return { brief: null, errorReason: 'number_mismatch' };
     }
   }
 
   return {
-    chronic_conditions_allergies: data.chronic_conditions_allergies.slice(0, 3),
-    lab_trends: data.lab_trends.slice(0, 3),
-    recent_scans: data.recent_scans.slice(0, 3),
-    duplicate_warnings: data.duplicate_warnings.slice(0, 3),
-    explanation: typeof data.explanation === 'string' ? data.explanation : undefined,
-    suggested_questions: Array.isArray(data.suggested_questions) ? data.suggested_questions.slice(0, 3) : undefined,
-    notice: 'Clinician decides. Decision-support only, no diagnosis. AI output not clinically validated.',
+    brief: {
+      chronic_conditions_allergies: data.chronic_conditions_allergies.slice(0, 3),
+      lab_trends: data.lab_trends.slice(0, 3),
+      recent_scans: data.recent_scans.slice(0, 3),
+      duplicate_warnings: data.duplicate_warnings.slice(0, 3),
+      explanation: typeof data.explanation === 'string' ? data.explanation : undefined,
+      suggested_questions: Array.isArray(data.suggested_questions) ? data.suggested_questions.slice(0, 3) : undefined,
+      notice: 'Clinician decides. Decision-support only, no diagnosis. AI output not clinically validated.',
+      status: 'AI response used',
+    },
   };
+}
+
+/**
+ * Validates the schema of response from /api/brief (backward compatible wrapper)
+ */
+export function validateBriefSchema(
+  data: any,
+  inputFindingsText?: string
+): AIBriefResponse | null {
+  return validateBriefSchemaDetailed(data, inputFindingsText).brief;
 }
 
 /**
@@ -263,42 +281,71 @@ export async function fetchClinicalBrief(
     endpoint: '/api/brief',
   });
 
+  let fallbackReason: FallbackReason = 'not_configured';
+
   try {
-    const res = await fetch('/api/brief', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: minimizedText }),
-      signal: controller.signal,
-    });
+    let res: Response;
+    try {
+      res = await fetch('/api/brief', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: minimizedText }),
+        signal: controller.signal,
+      });
+    } catch (fetchErr: any) {
+      if (controller.signal.aborted || fetchErr.name === 'AbortError') {
+        fallbackReason = 'timeout';
+      } else {
+        fallbackReason = 'not_configured';
+      }
+      throw fetchErr;
+    }
 
     clearTimeout(timer);
     const latencyMs = Date.now() - startTime;
 
     if (!res.ok) {
-      throw new Error(`Server returned ${res.status}`);
+      let errBody: any = null;
+      try {
+        errBody = await res.json();
+      } catch {}
+
+      if (res.status === 502 || res.status === 404 || errBody?.reason === 'not_configured') {
+        fallbackReason = 'not_configured';
+      } else {
+        fallbackReason = 'http_error';
+      }
+      throw new Error(`HTTP ${res.status}`);
     }
 
     const rawData = await res.json();
-    const validated = validateBriefSchema(rawData, minimizedText);
-    if (!validated) {
-      throw new Error('Response failed client-side JSON schema validation or number guard');
+    const detailed = validateBriefSchemaDetailed(rawData, minimizedText);
+    if (!detailed.brief) {
+      fallbackReason = detailed.errorReason || 'schema_invalid';
+      throw new Error(detailed.errorReason);
     }
 
     liveTraceService.emit('AI_REQUEST_FINISHED', {
       latencyMs,
       source: 'gemini',
+      status: 'AI response used',
     });
 
-    return validated;
+    return detailed.brief;
   } catch (err: any) {
     clearTimeout(timer);
     const latencyMs = Date.now() - startTime;
+    if (controller.signal.aborted || err.name === 'AbortError') {
+      fallbackReason = 'timeout';
+    }
+
     liveTraceService.emit('AI_REQUEST_FALLBACK', {
-      reason: err?.message || 'latency_or_guard',
+      fallbackReason,
+      reason: fallbackReason,
       latencyMs,
     });
 
     // Transparent rule-based fallback guarantees app never breaks
-    return generateRuleBasedFallbackBrief(patient, decryptedRecords, receipts);
+    return generateRuleBasedFallbackBrief(patient, decryptedRecords, receipts, fallbackReason);
   }
 }

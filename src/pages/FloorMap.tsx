@@ -7,13 +7,14 @@ import {
   Accessibility, 
   AlertTriangle, 
   CheckCircle2, 
-  Sparkles
+  ArrowUpDown,
+  Info
 } from 'lucide-react';
 import { 
   navigationService, 
   HOSPITAL_NODES,
   HOSPITAL_EDGES,
-  RouteResult 
+  RouteResult
 } from '../services/navigationGraph';
 
 export const FloorMap: React.FC = () => {
@@ -21,29 +22,35 @@ export const FloorMap: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // URL query params or defaults
-  const initialDest = searchParams.get('dest') || 'opd';
+  const rawDest = searchParams.get('dest') || 'opd1';
+  const initialDest = navigationService.resolveNodeId(rawDest);
   const initialStepFree = searchParams.get('stepFree') === 'true';
 
   const [startNodeId, setStartNodeId] = useState<string>('kiosk');
   const [destNodeId, setDestNodeId] = useState<string>(
-    HOSPITAL_NODES[initialDest] ? initialDest : 'opd'
+    HOSPITAL_NODES[initialDest] ? initialDest : 'opd1'
   );
-  const [requireStepFree, setRequireStepFree] = useState<boolean>(initialStepFree);
-  const [selectedFloorTab, setSelectedFloorTab] = useState<0 | 1 | 'both'>('both');
+  const [requireWheelchair, setRequireWheelchair] = useState<boolean>(initialStepFree);
+  const [liftOutOfService, setLiftOutOfService] = useState<boolean>(false);
 
   // Update URL params when user changes selections
   useEffect(() => {
-    setSearchParams({ dest: destNodeId, stepFree: String(requireStepFree) });
-  }, [destNodeId, requireStepFree, setSearchParams]);
+    setSearchParams({ dest: destNodeId, stepFree: String(requireWheelchair) });
+  }, [destNodeId, requireWheelchair, setSearchParams]);
 
-  // Compute Dijkstra route
+  // Compute Dijkstra route using pure service (C2)
   const route: RouteResult | null = useMemo(() => {
     try {
-      return navigationService.findRoute(startNodeId, destNodeId, requireStepFree);
+      return navigationService.findRoute(
+        startNodeId, 
+        destNodeId, 
+        requireWheelchair, 
+        liftOutOfService
+      );
     } catch {
       return null;
     }
-  }, [startNodeId, destNodeId, requireStepFree]);
+  }, [startNodeId, destNodeId, requireWheelchair, liftOutOfService]);
 
   const audit = useMemo(() => navigationService.getAccessibilityAudit(), []);
 
@@ -52,14 +59,14 @@ export const FloorMap: React.FC = () => {
   const localizedDirections = route?.directions[currentLang] || route?.directions.en || [];
 
   const destinationOptions = [
-    { id: 'opd', label: '1st Floor Outpatient Consultation (OPD)', icon: '🩺' },
-    { id: 'lab', label: 'Central Diagnostic & Biochemistry Lab', icon: '🧪' },
-    { id: 'xray', label: 'Digital X-Ray Suite (Room 104)', icon: '🩻' },
-    { id: 'ct', label: '128-Slice CT Scanner (Room 106)', icon: '🔬' },
-    { id: 'mri', label: '1.5T MRI Scanner Suite (Room 108)', icon: '🧲' },
-    { id: 'pharmacy', label: 'Ground Floor Outpatient Pharmacy', icon: '💊' },
-    { id: 'toilets_gf', label: 'Ground Floor Accessible Restrooms', icon: '🚻' },
-    { id: 'toilets_1f', label: '1st Floor Accessible Restrooms', icon: '🚻' },
+    { id: 'opd1', label: 'Consultation Room 1', icon: '🩺' },
+    { id: 'opd2', label: 'Consultation Room 2', icon: '🩺' },
+    { id: 'lab', label: 'Diagnostic Lab', icon: '🧪' },
+    { id: 'radiology', label: 'Radiology & Imaging', icon: '🩻' },
+    { id: 'pharmacy', label: 'Outpatient Pharmacy', icon: '💊' },
+    { id: 'waiting', label: 'Waiting Hall', icon: '🪑' },
+    { id: 'lift', label: 'Lift / Exit', icon: '🛗' },
+    { id: 'kiosk', label: 'Kiosk / Entrance', icon: '🚪' },
   ];
 
   // Build SVG path coordinate points
@@ -68,8 +75,10 @@ export const FloorMap: React.FC = () => {
     return route.path
       .map((id, index) => {
         const node = HOSPITAL_NODES[id];
+        if (!node) return '';
         return `${index === 0 ? 'M' : 'L'} ${node.x} ${node.y}`;
       })
+      .filter(Boolean)
       .join(' ');
   }, [route]);
 
@@ -86,11 +95,11 @@ export const FloorMap: React.FC = () => {
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold text-slate-900">{t('nav.map', 'Hospital Floor Plan')}</h1>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200">
-                  Dijkstra Accessible Routing
+                  Dijkstra Accessible Routing (Single Floor • 8 Nodes)
                 </span>
               </div>
               <p className="text-sm text-slate-500">
-                Palakkad District Hospital • Step-Free Accessible Graph Routing Engine
+                District Hospital Palakkad • Step-Free Accessible Graph Routing Engine
               </p>
             </div>
           </div>
@@ -102,8 +111,8 @@ export const FloorMap: React.FC = () => {
           </Link>
         </div>
 
-        {/* Route Controls */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-6">
+        {/* Route Controls (C1 & C2) */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-6">
           {/* Start Point */}
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -114,9 +123,14 @@ export const FloorMap: React.FC = () => {
               onChange={(e) => setStartNodeId(e.target.value)}
               className="w-full text-sm rounded-xl border-slate-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 bg-slate-50 p-2.5"
             >
-              <option value="kiosk">📍 Self-Service Kiosk (Ground Floor)</option>
-              <option value="entrance">🚪 Main Hospital Entrance</option>
-              <option value="opd">🩺 1st Floor OPD Consultation</option>
+              <option value="kiosk">🚪 Kiosk / Entrance</option>
+              <option value="waiting">🪑 Waiting Hall</option>
+              <option value="opd1">🩺 Consultation Room 1</option>
+              <option value="opd2">🩺 Consultation Room 2</option>
+              <option value="lab">🧪 Diagnostic Lab</option>
+              <option value="radiology">🩻 Radiology</option>
+              <option value="pharmacy">💊 Outpatient Pharmacy</option>
+              <option value="lift">🛗 Lift / Exit</option>
             </select>
           </div>
 
@@ -138,31 +152,63 @@ export const FloorMap: React.FC = () => {
             </select>
           </div>
 
-          {/* Accessibility Toggle */}
+          {/* Wheelchair Accessibility Toggle (C2) */}
           <div className="flex flex-col justify-end">
             <button
-              onClick={() => setRequireStepFree(!requireStepFree)}
-              className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-sm font-semibold ${
-                requireStepFree
+              onClick={() => setRequireWheelchair(!requireWheelchair)}
+              className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-xs font-semibold ${
+                requireWheelchair
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-sm'
                   : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              <div className="flex items-center gap-2">
-                <Accessibility className={`w-5 h-5 ${requireStepFree ? 'text-emerald-600' : 'text-slate-400'}`} />
-                <span>Step-Free Routing</span>
+              <div className="flex items-center gap-1.5">
+                <Accessibility className={`w-4 h-4 ${requireWheelchair ? 'text-emerald-600' : 'text-slate-400'}`} />
+                <span>Wheelchair Route</span>
               </div>
               <span
-                className={`text-xs px-2 py-0.5 rounded-full font-bold ${
-                  requireStepFree
+                className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                  requireWheelchair
                     ? 'bg-emerald-200 text-emerald-900'
                     : 'bg-slate-200 text-slate-600'
                 }`}
               >
-                {requireStepFree ? 'ENABLED (Wheelchair)' : 'DISABLED (Standard)'}
+                {requireWheelchair ? 'ON (≥80cm, No Stairs)' : 'OFF (Standard)'}
               </span>
             </button>
           </div>
+
+          {/* Lift Out of Service Toggle (C2) */}
+          <div className="flex flex-col justify-end">
+            <button
+              onClick={() => setLiftOutOfService(!liftOutOfService)}
+              className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-xs font-semibold ${
+                liftOutOfService
+                  ? 'bg-amber-50 border-amber-300 text-amber-900 shadow-sm'
+                  : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <ArrowUpDown className={`w-4 h-4 ${liftOutOfService ? 'text-amber-600' : 'text-slate-400'}`} />
+                <span>Lift Out of Service</span>
+              </div>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                  liftOutOfService
+                    ? 'bg-amber-200 text-amber-900'
+                    : 'bg-slate-200 text-slate-600'
+                }`}
+              >
+                {liftOutOfService ? 'MAINTENANCE (Offline)' : 'OPERATIONAL'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Metric Disclaimer Banner (C1) */}
+        <div className="mt-4 p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-2 text-xs text-slate-500">
+          <Info className="w-4 h-4 text-slate-400 shrink-0" />
+          <span>Every distance and clear width metric is a <strong>placeholder / synthetic assumption, facilities team to validate</strong>.</span>
         </div>
       </div>
 
@@ -172,87 +218,68 @@ export const FloorMap: React.FC = () => {
         <div className="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <span>Interactive Hospital Graph</span>
-              {route?.isStepFree ? (
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" /> Step-Free Certified
-                </span>
-              ) : (
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3" /> Staircase Route
-                </span>
+              <span>Ground Floor Navigation Graph (8 Nodes)</span>
+              {route && route.path.length > 0 && (
+                route.isStepFree ? (
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3" /> Step-Free Certified
+                  </span>
+                ) : (
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3" /> Contains Stairs
+                  </span>
+                )
               )}
             </h2>
 
-            {/* Floor filter tabs */}
-            <div className="flex items-center bg-slate-100 p-1 rounded-lg text-xs font-semibold text-slate-600">
-              <button
-                onClick={() => setSelectedFloorTab('both')}
-                className={`px-3 py-1 rounded-md transition-colors ${
-                  selectedFloorTab === 'both' ? 'bg-white text-slate-900 shadow-xs' : 'hover:text-slate-900'
-                }`}
-              >
-                Multi-Floor
-              </button>
-              <button
-                onClick={() => setSelectedFloorTab(0)}
-                className={`px-3 py-1 rounded-md transition-colors ${
-                  selectedFloorTab === 0 ? 'bg-white text-slate-900 shadow-xs' : 'hover:text-slate-900'
-                }`}
-              >
-                Ground Floor
-              </button>
-              <button
-                onClick={() => setSelectedFloorTab(1)}
-                className={`px-3 py-1 rounded-md transition-colors ${
-                  selectedFloorTab === 1 ? 'bg-white text-slate-900 shadow-xs' : 'hover:text-slate-900'
-                }`}
-              >
-                1st Floor
-              </button>
+            <div className="text-xs text-slate-500 font-mono">
+              Total Nodes: 8 • Floor: Single Pavilion
             </div>
           </div>
 
-          {/* SVG Map Container */}
+          {/* Fallback Notice Banner (C3) */}
+          {route?.fallbackNotice && (
+            <div className="p-4 rounded-xl bg-red-50 border-2 border-red-300 text-red-900 flex items-center gap-3 animate-in fade-in">
+              <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
+              <div>
+                <strong className="block text-sm font-bold">Route Blocked Under Current Constraints</strong>
+                <span className="text-xs">{route.fallbackNotice}</span>
+              </div>
+            </div>
+          )}
+
+          {/* SVG Map Container (C2) */}
           <div className="relative rounded-xl border border-slate-200 bg-slate-900/5 p-4 overflow-x-auto">
             <svg
-              viewBox="0 0 850 420"
+              viewBox="0 0 820 400"
               className="w-full h-auto min-w-[650px] select-none"
-              style={{ maxHeight: '420px' }}
+              style={{ maxHeight: '400px' }}
             >
               {/* Grid Background */}
               <defs>
-                <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
-                  <path d="M 30 0 L 0 0 0 30" fill="none" stroke="rgba(148, 163, 184, 0.15)" strokeWidth="1" />
+                <pattern id="mapGrid" width="20" height="20" patternUnits="userSpaceOnUse">
+                  <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(148, 163, 184, 0.12)" strokeWidth="1" />
                 </pattern>
-                {/* Glow filter for active route */}
                 <filter id="routeGlow" x="-20%" y="-20%" width="140%" height="140%">
-                  <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="#0d9488" floodOpacity="0.8" />
+                  <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#0d9488" floodOpacity="0.9" />
                 </filter>
               </defs>
-              <rect width="850" height="420" fill="url(#grid)" />
-
-              {/* Floor Labels */}
-              <text x="30" y="390" fill="#64748b" fontSize="12" fontWeight="bold">
-                GROUND FLOOR: Entrance • Kiosk • Pharmacy • Restrooms • Central Atrium
-              </text>
-              <text x="30" y="30" fill="#64748b" fontSize="12" fontWeight="bold">
-                1st FLOOR: OPD • Central Diagnostic Lab • Radiology Suites (X-Ray / CT / MRI)
-              </text>
-
-              {/* Floor dividing dashed line */}
-              <line x1="20" y1="230" x2="830" y2="230" stroke="#cbd5e1" strokeDasharray="6,6" strokeWidth="1.5" />
+              <rect width="820" height="400" fill="url(#mapGrid)" />
 
               {/* Render Map Edges (corridors) */}
-              {HOSPITAL_EDGES.map((edge, idx) => {
+              {HOSPITAL_EDGES.filter((e, i, arr) => arr.findIndex(t => (t.from === e.to && t.to === e.from) || (t.from === e.from && t.to === e.to)) === i).map((edge, idx) => {
                 const nodeFrom = HOSPITAL_NODES[edge.from];
                 const nodeTo = HOSPITAL_NODES[edge.to];
                 if (!nodeFrom || !nodeTo) return null;
 
                 const isPartOfRoute =
-                  route?.path.includes(edge.from) &&
-                  route?.path.includes(edge.to) &&
+                  route &&
+                  route.path.length > 1 &&
+                  route.path.includes(edge.from) &&
+                  route.path.includes(edge.to) &&
                   Math.abs(route.path.indexOf(edge.from) - route.path.indexOf(edge.to)) === 1;
+
+                const isLiftEdge = edge.from === 'lift' || edge.to === 'lift';
 
                 return (
                   <g key={`edge-${idx}`}>
@@ -264,31 +291,41 @@ export const FloorMap: React.FC = () => {
                       stroke={
                         isPartOfRoute
                           ? '#0d9488'
-                          : edge.stepFree
-                          ? '#e2e8f0'
-                          : '#fca5a5'
+                          : edge.isStairOnly
+                          ? '#ef4444'
+                          : edge.isNarrowDoor
+                          ? '#f59e0b'
+                          : '#cbd5e1'
                       }
-                      strokeWidth={isPartOfRoute ? 4 : 2}
-                      strokeDasharray={edge.stepFree ? undefined : '4,4'}
-                      opacity={
-                        selectedFloorTab === 'both'
-                          ? 1
-                          : nodeFrom.floor === selectedFloorTab
-                          ? 1
-                          : 0.15
-                      }
+                      strokeWidth={isPartOfRoute ? 5 : edge.isNarrowDoor ? 2 : 3}
+                      strokeDasharray={edge.isStairOnly ? '4,4' : edge.isNarrowDoor ? '2,4' : undefined}
+                      opacity={liftOutOfService && isLiftEdge ? 0.2 : 1}
+                      filter={isPartOfRoute ? 'url(#routeGlow)' : undefined}
                     />
+
+                    {/* Edge Midpoint Label (Disclaimers) */}
+                    <text
+                      x={(nodeFrom.x + nodeTo.x) / 2}
+                      y={(nodeFrom.y + nodeTo.y) / 2 - 6}
+                      fill={edge.isStairOnly ? '#b91c1c' : edge.isNarrowDoor ? '#b45309' : '#64748b'}
+                      fontSize="9"
+                      fontWeight="bold"
+                      textAnchor="middle"
+                      className="select-none"
+                    >
+                      {edge.lengthM}m {edge.isStairOnly ? '⚠️Stairs' : edge.isNarrowDoor ? '⚠️72cm Door' : `${edge.clearWidthCm}cm`}
+                    </text>
                   </g>
                 );
               })}
 
-              {/* Render Animated Polyline for Active Route */}
+              {/* Render Active Dijkstra Route Polyline (Highlighted Path) */}
               {svgPathData && (
                 <path
                   d={svgPathData}
                   fill="none"
                   stroke="#0d9488"
-                  strokeWidth="4"
+                  strokeWidth="5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   filter="url(#routeGlow)"
@@ -296,77 +333,71 @@ export const FloorMap: React.FC = () => {
                 />
               )}
 
-              {/* Render Nodes */}
+              {/* Render Map Nodes (8 Exactly) */}
               {Object.values(HOSPITAL_NODES).map((node) => {
                 const isStart = node.id === startNodeId;
                 const isDest = node.id === destNodeId;
-                const isWaypoint = route?.path.includes(node.id);
-                const isFloorVisible =
-                  selectedFloorTab === 'both' || node.floor === selectedFloorTab;
-
-                let fillColor = '#ffffff';
-                let strokeColor = '#94a3b8';
-                let radius = 10;
-
-                if (isStart) {
-                  fillColor = '#3b82f6';
-                  strokeColor = '#1d4ed8';
-                  radius = 14;
-                } else if (isDest) {
-                  fillColor = '#ef4444';
-                  strokeColor = '#b91c1c';
-                  radius = 14;
-                } else if (isWaypoint) {
-                  fillColor = '#14b8a6';
-                  strokeColor = '#0f766e';
-                  radius = 11;
-                } else if (node.category === 'clinical' || node.category === 'diagnostic') {
-                  fillColor = '#f8fafc';
-                  strokeColor = '#0ea5e9';
-                }
+                const isInPath = route?.path.includes(node.id);
+                const isDisabledLift = liftOutOfService && node.id === 'lift';
 
                 return (
-                  <g
-                    key={node.id}
-                    className="cursor-pointer transition-opacity"
-                    opacity={isFloorVisible ? 1 : 0.2}
-                    onClick={() => setDestNodeId(node.id)}
-                  >
-                    {/* Node circle */}
-                    <circle
-                      cx={node.x}
-                      cy={node.y}
-                      r={radius}
-                      fill={fillColor}
-                      stroke={strokeColor}
-                      strokeWidth={isStart || isDest ? 3 : 2}
-                    />
-
-                    {/* Node pulsing halo if start or dest */}
+                  <g key={node.id} className="cursor-pointer" onClick={() => setDestNodeId(node.id)}>
+                    {/* Outer pulse ring for start/destination */}
                     {(isStart || isDest) && (
                       <circle
                         cx={node.x}
                         cy={node.y}
-                        r={radius + 6}
+                        r={isDest ? 24 : 20}
                         fill="none"
-                        stroke={isStart ? '#60a5fa' : '#f87171'}
+                        stroke={isDest ? '#10b981' : '#0284c7'}
                         strokeWidth="2"
-                        className="animate-ping origin-center"
-                        style={{ transformOrigin: `${node.x}px ${node.y}px` }}
+                        className="animate-ping opacity-75"
                       />
                     )}
+
+                    {/* Node circle */}
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={isStart || isDest ? 18 : 14}
+                      fill={
+                        isDisabledLift
+                          ? '#94a3b8'
+                          : isDest
+                          ? '#10b981'
+                          : isStart
+                          ? '#0284c7'
+                          : isInPath
+                          ? '#14b8a6'
+                          : '#ffffff'
+                      }
+                      stroke={
+                        isDisabledLift
+                          ? '#64748b'
+                          : isDest
+                          ? '#047857'
+                          : isStart
+                          ? '#0369a1'
+                          : isInPath
+                          ? '#0f766e'
+                          : '#94a3b8'
+                      }
+                      strokeWidth={isStart || isDest || isInPath ? 3 : 2}
+                      className="transition-all hover:scale-110"
+                    />
 
                     {/* Node Label */}
                     <text
                       x={node.x}
-                      y={node.y > 200 ? node.y + 20 : node.y - 15}
+                      y={node.y + 28}
+                      fill={isDisabledLift ? '#94a3b8' : isStart || isDest ? '#0f172a' : '#475569'}
+                      fontSize="11"
+                      fontWeight="bold"
                       textAnchor="middle"
-                      fill={isStart || isDest ? '#0f172a' : '#475569'}
-                      fontSize={isStart || isDest ? '11' : '9.5'}
-                      fontWeight={isStart || isDest ? 'bold' : 'normal'}
-                      className="pointer-events-none"
+                      className="select-none pointer-events-none"
                     >
-                      {node.name.split(' (')[0]}
+                      {node.name}
+                      {isDisabledLift && ' (Out of Service)'}
                     </text>
                   </g>
                 );
@@ -375,104 +406,116 @@ export const FloorMap: React.FC = () => {
           </div>
 
           {/* Map Legend */}
-          <div className="flex flex-wrap items-center gap-4 pt-2 text-xs text-slate-600 border-t border-slate-100">
-            <span className="flex items-center gap-1.5 font-semibold">
-              <span className="w-3 h-3 rounded-full bg-blue-500 border border-blue-700" /> Start (Kiosk)
-            </span>
-            <span className="flex items-center gap-1.5 font-semibold">
-              <span className="w-3 h-3 rounded-full bg-red-500 border border-red-700" /> Destination
-            </span>
-            <span className="flex items-center gap-1.5 font-semibold">
-              <span className="w-3 h-3 rounded-full bg-teal-500 border border-teal-700" /> Route Waypoint
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-4 h-0.5 bg-teal-600" /> Accessible Step-Free Pathway
-            </span>
-            <span className="flex items-center gap-1.5 text-amber-700">
-              <span className="w-4 h-0.5 bg-red-400 border-b border-dashed border-red-500" /> Staircase (Non-Step-Free)
-            </span>
+          <div className="flex flex-wrap gap-4 text-xs text-slate-600 pt-2 border-t border-slate-100">
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 rounded-full bg-teal-600" />
+              <span>Active Route</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 rounded-full bg-slate-300" />
+              <span>Step-Free Corridor (&ge;80cm)</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-4 h-0.5 border-t-2 border-dashed border-red-500" />
+              <span>Stair-Only Link (6 Steps)</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-4 h-0.5 border-t-2 border-dashed border-amber-500" />
+              <span>Narrow Doorway (&lt;80cm)</span>
+            </div>
           </div>
         </div>
 
-        {/* Directions & Accessibility Panel (1 col) */}
+        {/* Directions & Barriers Panel (1 col) */}
         <div className="space-y-6">
-          {/* Turn-by-Turn Directions */}
+          {/* Route Summary Card */}
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-teal-600" />
-                <span>Turn-by-Turn Route</span>
-              </h2>
-              {route && (
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                  {route.totalDistanceMeters} meters (~{Math.ceil(route.totalDistanceMeters / 1.1)}s)
+            <h3 className="font-bold text-slate-900 text-sm border-b border-slate-100 pb-3 flex items-center justify-between">
+              <span>Turn-by-Turn Route</span>
+              {route && route.path.length > 0 && (
+                <span className="text-teal-700 font-mono text-xs font-bold">
+                  {route.totalLengthM} meters
                 </span>
               )}
-            </div>
+            </h3>
 
-            {route ? (
-              <div className="space-y-3">
-                {localizedDirections.map((step, idx) => (
-                  <div key={idx} className="flex items-start gap-3 text-xs text-slate-700">
-                    <span className="w-5 h-5 rounded-full bg-teal-50 text-teal-700 font-bold flex items-center justify-center shrink-0 border border-teal-200 mt-0.5">
-                      {idx + 1}
-                    </span>
-                    <p className="leading-relaxed">{step}</p>
-                  </div>
-                ))}
-
-                {/* Corridor Width Metric */}
-                <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Minimum Doorway Clearance:</span>
-                  <span className="font-bold text-slate-800">{route.minWidthCm} cm (ADA Compliant &gt;= 90cm)</span>
+            {/* Metrics Snapshot */}
+            {route && route.path.length > 0 && (
+              <div className="grid grid-cols-2 gap-2 text-center text-xs">
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-slate-500 block text-[10px]">Total Distance</span>
+                  <strong className="text-slate-900 text-sm font-mono">{route.totalLengthM}m</strong>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-slate-500 block text-[10px]">Min Clear Width</span>
+                  <strong className="text-slate-900 text-sm font-mono">{route.minClearWidthCm}cm</strong>
                 </div>
               </div>
-            ) : (
-              <p className="text-xs text-slate-500">No route found between selected points.</p>
+            )}
+
+            {/* Turn-by-Turn Step List (C2) */}
+            <div className="space-y-2.5 text-xs">
+              {localizedDirections.map((step, idx) => (
+                <div
+                  key={idx}
+                  className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start gap-2.5"
+                >
+                  <span className="w-5 h-5 rounded-full bg-teal-600 text-white flex items-center justify-center shrink-0 font-bold text-[10px] mt-0.5">
+                    {idx + 1}
+                  </span>
+                  <span className="text-slate-700 leading-relaxed font-medium">
+                    {step}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Barriers Encountered Warning */}
+            {route && route.barriersEncountered.length > 0 && !route.fallbackNotice && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
+                <div className="flex items-center gap-1.5 font-bold text-amber-900 text-xs">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>Physical Barriers on this Route:</span>
+                </div>
+                {route.barriersEncountered.map((b, idx) => (
+                  <div key={idx} className="text-[11px] text-amber-800">
+                    • {b}
+                  </div>
+                ))}
+              </div>
             )}
           </div>
 
-          {/* Accessibility Barriers & Audit Card */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <Accessibility className="w-4 h-4 text-teal-600" />
-                <span>Accessibility Audit</span>
-              </h2>
-              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                {audit.accessibilityPercentage}% Accessible
+          {/* Facilities Accessibility Audit Box */}
+          <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-sm border border-slate-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Accessibility className="w-5 h-5 text-teal-400" />
+                <h4 className="font-bold text-sm">Facilities Audit</h4>
+              </div>
+              <span className="text-xs font-mono px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 font-bold">
+                {audit.accessibilityPercentage}% Step-Free
               </span>
             </div>
 
-            <div className="space-y-3 text-xs">
-              <div className="flex items-center justify-between text-slate-600">
-                <span>Total Navigation Pathways:</span>
-                <span className="font-semibold text-slate-900">{audit.totalEdges} corridors</span>
-              </div>
-              <div className="flex items-center justify-between text-slate-600">
-                <span>100% Step-Free Pathways:</span>
-                <span className="font-semibold text-emerald-700">{audit.stepFreeEdges} pathways</span>
-              </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Automated Dijkstra topological audit of all {audit.totalEdges} corridor segments in the pavilion.
+            </p>
 
-              {/* Identified Barriers */}
-              <div className="pt-2">
-                <p className="font-semibold text-slate-800 mb-2 flex items-center gap-1.5 text-amber-800">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Identified Architectural Barriers:</span>
-                </p>
-                <div className="space-y-2">
-                  {audit.barrierEdges.map((b, i) => (
-                    <div key={i} className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-slate-700">
-                      <p className="font-semibold text-amber-900">
-                        {b.from} ➔ {b.to}
-                      </p>
-                      <p className="text-[11px] text-amber-800 mt-0.5">
-                        {b.reason}. Bypassed by Central Bed Elevator #1 or East Wing Ramp.
-                      </p>
-                    </div>
-                  ))}
+            <div className="space-y-2 text-xs">
+              {audit.barrierEdges.map((b, idx) => (
+                <div
+                  key={idx}
+                  className="p-2.5 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-between gap-2"
+                >
+                  <span className="font-medium text-slate-300 truncate">
+                    {b.from} &rarr; {b.to}
+                  </span>
+                  <span className="text-[10px] text-red-400 font-semibold shrink-0">
+                    {b.reason}
+                  </span>
                 </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>

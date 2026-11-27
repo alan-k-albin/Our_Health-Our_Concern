@@ -1,5 +1,7 @@
 import { AIBriefResponse, DecryptedRecordPayload, TestReceipt, Patient } from '../types';
 import { DUPLICATE_RULES } from '../config/duplicateRules';
+import { analyzeAllBiomarkerTrends } from './trendEngine';
+import { liveTraceService } from './liveTrace';
 
 const CLIENT_TIMEOUT_MS = 3000; // 3 seconds client-side timeout
 
@@ -15,6 +17,7 @@ export const AI_BRIEF_MODEL_NOTICE =
  * - NO patient identifier
  * - NO hospital names or facility identifiers
  * - Relative dates only (e.g. "12 days ago")
+ * - Includes structured trend findings from deterministic engine (with counts & durations)
  * - Treats text as untrusted data
  */
 export function prepareMinimizedClinicalContext(
@@ -41,6 +44,24 @@ export function prepareMinimizedClinicalContext(
     }
   }
 
+  // F2 & F4: Compute structured biomarker trends deterministically
+  const trends = analyzeAllBiomarkerTrends(decryptedRecords);
+  liveTraceService.emit('TREND_FINDINGS_COMPUTED', {
+    analyteCount: trends.length,
+    flaggedCount: trends.filter((t) => t.isSustainedWorsening).length,
+  });
+
+  lines.push('', 'Deterministic Biomarker Trajectory Findings (Structured, zero raw notes):');
+  if (trends.length === 0) {
+    lines.push('- No longitudinal biomarker panels on record');
+  } else {
+    for (const tr of trends) {
+      lines.push(
+        `- Analyte: ${tr.analyteName} (${tr.analyteCode}). First value: ${tr.firstValue} ${tr.unit}, Last value: ${tr.lastValue} ${tr.unit}. Change: ${tr.firstToLastPercentChange}%. Duration: ${tr.durationDays} days across ${tr.observationCount} visits. Slope: ${tr.linearSlopePerDay} ${tr.unit}/day. Status: ${tr.isSustainedWorsening ? 'SUSTAINED_WORSENING' : tr.direction}. Ref band: ${tr.referenceMin} to ${tr.referenceMax} ${tr.unit}.`
+      );
+    }
+  }
+
   lines.push('', 'Decrypted Clinical Findings (In-Memory Session Only):');
   if (decryptedRecords.length === 0) {
     lines.push('- No decrypted clinical findings in active session');
@@ -54,6 +75,43 @@ export function prepareMinimizedClinicalContext(
   }
 
   return lines.join('\n');
+}
+
+/**
+ * Extracts all numeric values (integers & decimals) from a string.
+ */
+export function extractNumbersFromString(text: string): Set<number> {
+  const matches = text.match(/\b\d+(?:\.\d+)?\b/g) || [];
+  const numbers = new Set<number>();
+  for (const m of matches) {
+    const val = parseFloat(m);
+    if (!isNaN(val)) numbers.add(val);
+  }
+  return numbers;
+}
+
+/**
+ * Guard (F4): every number in the AI text must appear in the input findings/context.
+ * Returns true if all numbers are authorized; false if any hallucinated number is found.
+ */
+export function verifyAiNumbersAgainstFindings(aiText: string, inputFindingsText: string): boolean {
+  const allowedNumbers = extractNumbersFromString(inputFindingsText);
+  const foundInAi = extractNumbersFromString(aiText);
+
+  for (const n of foundInAi) {
+    // Check direct equality or small floating tolerance
+    let isAllowed = false;
+    for (const allowed of allowedNumbers) {
+      if (Math.abs(n - allowed) < 0.001) {
+        isAllowed = true;
+        break;
+      }
+    }
+    if (!isAllowed) {
+      return false; // Unauthorized number found!
+    }
+  }
+  return true;
 }
 
 /**
@@ -79,10 +137,19 @@ export function generateRuleBasedFallbackBrief(
 
   // 2. Lab trends (max 3) with source references and relative dates
   const labTrends: string[] = [];
-  const labRecords = decryptedRecords.filter((r) => r.testCode.startsWith('LAB-'));
-  for (const r of labRecords.slice(0, 3)) {
-    const daysAgo = Math.max(0, Math.round((now - new Date(r.reportedAt).getTime()) / (1000 * 60 * 60 * 24)));
-    labTrends.push(`[Lab, ~${daysAgo}d ago] ${r.testName}: ${r.impression}`);
+  const trends = analyzeAllBiomarkerTrends(decryptedRecords);
+  if (trends.length > 0) {
+    for (const tr of trends.slice(0, 3)) {
+      labTrends.push(
+        `[Trend Engine] ${tr.analyteName}: ${tr.firstValue} → ${tr.lastValue} ${tr.unit} (${tr.firstToLastPercentChange > 0 ? '+' : ''}${tr.firstToLastPercentChange}% over ${tr.durationDays}d)`
+      );
+    }
+  } else {
+    const labRecords = decryptedRecords.filter((r) => r.testCode.startsWith('LAB-'));
+    for (const r of labRecords.slice(0, 3)) {
+      const daysAgo = Math.max(0, Math.round((now - new Date(r.reportedAt).getTime()) / (1000 * 60 * 60 * 24)));
+      labTrends.push(`[Lab, ~${daysAgo}d ago] ${r.testName}: ${r.impression}`);
+    }
   }
   if (labTrends.length === 0) {
     labTrends.push('[Lab Record] No recent longitudinal lab panels on record');
@@ -120,6 +187,8 @@ export function generateRuleBasedFallbackBrief(
     lab_trends: labTrends.slice(0, 3),
     recent_scans: recentScans.slice(0, 3),
     duplicate_warnings: duplicateWarnings.slice(0, 3),
+    explanation: 'Deterministic clinical summary compiled from encrypted card records.',
+    suggested_questions: ['Review medication adherence', 'Assess clinical stability'],
     notice: 'Clinician decides. Decision-support only, no diagnosis. AI output not clinically validated. (Rule-based summary (AI unavailable))',
   };
 }
@@ -127,7 +196,10 @@ export function generateRuleBasedFallbackBrief(
 /**
  * Validates the schema of response from /api/brief
  */
-export function validateBriefSchema(data: any): AIBriefResponse | null {
+export function validateBriefSchema(
+  data: any,
+  inputFindingsText?: string
+): AIBriefResponse | null {
   if (!data || typeof data !== 'object') return null;
 
   const isStringArray = (arr: any) =>
@@ -143,29 +215,53 @@ export function validateBriefSchema(data: any): AIBriefResponse | null {
     return null;
   }
 
+  // Guard (F4): Validate that every number in the AI text appears in input findings
+  if (inputFindingsText) {
+    const combinedAiText = [
+      ...data.chronic_conditions_allergies,
+      ...data.lab_trends,
+      ...data.recent_scans,
+      ...data.duplicate_warnings,
+      data.explanation || '',
+      ...(data.suggested_questions || []),
+    ].join(' ');
+
+    const isValidNumbers = verifyAiNumbersAgainstFindings(combinedAiText, inputFindingsText);
+    if (!isValidNumbers) {
+      return null; // Discard AI response if unauthorized numbers exist
+    }
+  }
+
   return {
     chronic_conditions_allergies: data.chronic_conditions_allergies.slice(0, 3),
     lab_trends: data.lab_trends.slice(0, 3),
     recent_scans: data.recent_scans.slice(0, 3),
     duplicate_warnings: data.duplicate_warnings.slice(0, 3),
+    explanation: typeof data.explanation === 'string' ? data.explanation : undefined,
+    suggested_questions: Array.isArray(data.suggested_questions) ? data.suggested_questions.slice(0, 3) : undefined,
     notice: 'Clinician decides. Decision-support only, no diagnosis. AI output not clinically validated.',
   };
 }
 
 /**
  * Fetch AI Clinical Brief from Vercel Serverless Function /api/brief
- * Falls back transparently to rule-based summary if /api/brief fails or times out.
+ * Falls back transparently to rule-based summary if /api/brief fails, times out, or violates number guard.
  */
 export async function fetchClinicalBrief(
   patient: Patient,
   decryptedRecords: DecryptedRecordPayload[],
   receipts: TestReceipt[]
 ): Promise<AIBriefResponse> {
+  const startTime = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
 
   // Prepare minimized context string (Zero PII, Zero facility names)
   const minimizedText = prepareMinimizedClinicalContext(patient, decryptedRecords, receipts);
+
+  liveTraceService.emit('AI_REQUEST_STARTED', {
+    endpoint: '/api/brief',
+  });
 
   try {
     const res = await fetch('/api/brief', {
@@ -176,20 +272,32 @@ export async function fetchClinicalBrief(
     });
 
     clearTimeout(timer);
+    const latencyMs = Date.now() - startTime;
 
     if (!res.ok) {
       throw new Error(`Server returned ${res.status}`);
     }
 
     const rawData = await res.json();
-    const validated = validateBriefSchema(rawData);
+    const validated = validateBriefSchema(rawData, minimizedText);
     if (!validated) {
-      throw new Error('Response failed client-side JSON schema validation');
+      throw new Error('Response failed client-side JSON schema validation or number guard');
     }
 
+    liveTraceService.emit('AI_REQUEST_FINISHED', {
+      latencyMs,
+      source: 'gemini',
+    });
+
     return validated;
-  } catch {
+  } catch (err: any) {
     clearTimeout(timer);
+    const latencyMs = Date.now() - startTime;
+    liveTraceService.emit('AI_REQUEST_FALLBACK', {
+      reason: err?.message || 'latency_or_guard',
+      latencyMs,
+    });
+
     // Transparent rule-based fallback guarantees app never breaks
     return generateRuleBasedFallbackBrief(patient, decryptedRecords, receipts);
   }

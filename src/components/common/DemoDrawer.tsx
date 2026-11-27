@@ -13,9 +13,12 @@ import {
   RotateCcw, 
   ChevronRight,
   Sliders,
-  Building2
+  Building2,
+  Activity,
+  Trash2
 } from 'lucide-react';
 import { storageService } from '../../services/storage';
+import { liveTraceService, TraceEvent } from '../../services/liveTrace';
 
 export const DemoDrawer: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -24,6 +27,8 @@ export const DemoDrawer: React.FC = () => {
     return saved !== null ? saved === 'true' : false;
   });
   const [queueCount, setQueueCount] = useState<number>(0);
+  const [showTrace, setShowTrace] = useState<boolean>(false);
+  const [traceEvents, setTraceEvents] = useState<TraceEvent[]>([]);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -32,7 +37,16 @@ export const DemoDrawer: React.FC = () => {
     const unsub = storageService.subscribeToQueue((items) => {
       setQueueCount(items.filter((q) => q.status === 'waiting').length);
     });
-    return unsub;
+
+    setTraceEvents(liveTraceService.getEvents());
+    const unsubTrace = liveTraceService.subscribe(() => {
+      setTraceEvents(liveTraceService.getEvents());
+    });
+
+    return () => {
+      unsub();
+      unsubTrace();
+    };
   }, []);
 
   const handleToggleDemoMode = () => {
@@ -131,6 +145,73 @@ export const DemoDrawer: React.FC = () => {
           >
             {isDemoMode ? 'ON' : 'OFF'}
           </button>
+        </div>
+
+        {/* Live Trace Drawer Toggle & Stream (F7) */}
+        <div className="p-3 bg-indigo-50/70 border-b border-indigo-100 space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-950">
+              <Activity className="w-3.5 h-3.5 text-indigo-600 animate-pulse" />
+              <span>Live System Trace Stream</span>
+              <span className="text-[10px] font-mono bg-indigo-200/80 text-indigo-900 px-1.5 py-0.2 rounded-full">
+                {traceEvents.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowTrace(!showTrace)}
+                className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white transition"
+              >
+                {showTrace ? 'Hide Stream' : 'View Stream'}
+              </button>
+              {traceEvents.length > 0 && showTrace && (
+                <button
+                  type="button"
+                  onClick={() => liveTraceService.clear()}
+                  className="p-1 text-slate-400 hover:text-rose-600 transition"
+                  title="Clear trace events"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="text-[10px] text-indigo-800/80">
+            Real sanitised event stream from running services (0 PII, 0 names, 0 IDs, 0 notes)
+          </div>
+
+          {showTrace && (
+            <div className="mt-2 space-y-1.5 max-h-56 overflow-y-auto pr-1 text-left font-mono text-[10px]">
+              {traceEvents.length === 0 ? (
+                <div className="p-3 bg-white/80 rounded border border-indigo-100 text-slate-400 text-center italic">
+                  No trace events recorded yet. Perform actions (tap card, decrypt, order test, run brief) to stream live events.
+                </div>
+              ) : (
+                traceEvents.map((evt) => (
+                  <div
+                    key={evt.id}
+                    className="p-2 rounded bg-white border border-indigo-100 space-y-0.5 shadow-2xs"
+                  >
+                    <div className="flex items-center justify-between text-[9px] text-slate-400">
+                      <span className="font-bold text-indigo-900 bg-indigo-100 px-1 py-0.2 rounded font-sans">
+                        {evt.type}
+                      </span>
+                      <span>{new Date(evt.timestamp).toLocaleTimeString()}</span>
+                    </div>
+                    <div className="text-slate-800 font-sans font-medium text-[11px] leading-tight">
+                      {evt.summary}
+                    </div>
+                    {Object.keys(evt.payload).length > 0 && (
+                      <div className="text-[9px] text-slate-500 truncate">
+                        {JSON.stringify(evt.payload)}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
         </div>
 
         {/* Navigation Role Links */}

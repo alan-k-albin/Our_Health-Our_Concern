@@ -130,4 +130,42 @@ export const SEED_PRESCRIPTIONS: Prescription[] = [
       },
     ],
   },
+  {
+    id: 'RX-1004-TALUK-01',
+    patientId: 'P-1004',
+    patientName: 'Rajesh Kumar',
+    doctorName: 'Dr. Jacob Mathew (Taluk Headquarters Hospital)',
+    date: new Date(Date.now() - 35 * 24 * 3600 * 1000).toISOString(),
+    dispensed: true,
+    items: [
+      {
+        id: 'RX-ITEM-08',
+        drugName: 'Enalapril Maleate',
+        dosage: '10 mg',
+        purpose: 'Blood pressure control',
+        timing: {
+          morning: true,
+          noon: false,
+          night: false,
+          beforeFood: false,
+        },
+        durationDays: 30,
+        stockAvailable: true,
+      },
+      {
+        id: 'RX-ITEM-09',
+        drugName: 'Metformin Hydrochloride',
+        dosage: '500 mg',
+        purpose: 'Diabetes blood sugar control',
+        timing: {
+          morning: true,
+          noon: false,
+          night: true,
+          beforeFood: true,
+        },
+        durationDays: 30,
+        stockAvailable: true,
+      },
+    ],
+  },
 ];

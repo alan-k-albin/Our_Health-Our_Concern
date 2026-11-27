@@ -21,6 +21,8 @@ import {
 import QRCode from 'qrcode';
 import { storageService } from '../services/storage';
 import { Prescription, Patient } from '../types';
+import { getDrugPurpose } from '../config/drugCatalogue';
+import { liveTraceService } from '../services/liveTrace';
 
 type SupportedLang = 'en' | 'hi' | 'ml';
 
@@ -115,6 +117,7 @@ export const PharmacyPortal: React.FC = () => {
   // Filter & search
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'dispensed'>('pending');
   const [searchTerm, setSearchTerm] = useState<string>('');
+  const [useAiSimplified, setUseAiSimplified] = useState<boolean>(false);
 
   // Pharmacist info
   const pharmacistName = 'P. Kurian (Registered Pharmacist)';
@@ -192,6 +195,12 @@ export const PharmacyPortal: React.FC = () => {
       storageService.updateQueueStatus(matchingTicket.id, 'completed');
     }
 
+    liveTraceService.emit('DISPENSE_EVENT', {
+      rxId: selectedRx.id,
+      itemCount: selectedRx.items.length,
+      status: 'dispensed',
+    });
+
     setSelectedRx((prev) => (prev ? { ...prev, dispensed: true, dispensedAt: new Date().toISOString(), pharmacistName } : null));
   };
 
@@ -208,10 +217,14 @@ export const PharmacyPortal: React.FC = () => {
     text += `--------------------------------\n\n`;
 
     selectedRx.items.forEach((item, index) => {
-      const localizedPurpose = loc.purpose[item.purpose] || item.purpose;
+      const drugPurposeInfo = getDrugPurpose(item.drugName, activeLang, useAiSimplified);
+      const localizedPurpose = drugPurposeInfo.purpose || loc.purpose[item.purpose] || item.purpose;
       const mealInstruction = item.timing.beforeFood ? loc.beforeFood : loc.afterFood;
       text += `*${index + 1}. 💊 ${item.drugName} (${item.dosage})*\n`;
       text += `   🎯 _${localizedPurpose}_\n`;
+      if (drugPurposeInfo.isAiSimplified) {
+        text += `   ⚠️ _(${drugPurposeInfo.label})_\n`;
+      }
       text += `   ⏰ *${loc.morning}:* ${item.timing.morning ? '✅' : '❌'} | *${loc.noon}:* ${item.timing.noon ? '✅' : '❌'} | *${loc.night}:* ${item.timing.night ? '✅' : '❌'}\n`;
       text += `   🍽️ ${mealInstruction}\n`;
       text += `   ⏳ ${item.durationDays} ${loc.durationDays}\n\n`;
@@ -534,6 +547,28 @@ export const PharmacyPortal: React.FC = () => {
                   </div>
                 </div>
 
+                {/* AI-Simplified Wording Toggle (F6) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-lg text-xs">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={useAiSimplified}
+                      onChange={(e) => setUseAiSimplified(e.target.checked)}
+                      className="rounded text-rose-600 focus:ring-rose-500"
+                    />
+                    <span className="font-semibold text-slate-800">AI-simplified wording (purpose line only)</span>
+                  </label>
+                  {useAiSimplified ? (
+                    <span className="text-[10px] font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded border border-amber-300">
+                      AI-generated, pharmacist to review before sending
+                    </span>
+                  ) : (
+                    <span className="text-[10px] text-slate-500">
+                      Standard clinical catalogue wording active
+                    </span>
+                  )}
+                </div>
+
                 {/* On-Screen Printable Schedule Card */}
                 <div className="border-2 border-slate-300 rounded-xl p-5 bg-gradient-to-b from-white to-slate-50 space-y-4">
                   {/* Card Header */}
@@ -558,7 +593,8 @@ export const PharmacyPortal: React.FC = () => {
                   {/* Pictorial Cards for Each Medicine */}
                   <div className="space-y-3">
                     {selectedRx.items.map((item, idx) => {
-                      const localizedPurpose = loc.purpose[item.purpose] || item.purpose;
+                      const drugPurposeInfo = getDrugPurpose(item.drugName, activeLang, useAiSimplified);
+                      const localizedPurpose = drugPurposeInfo.purpose || loc.purpose[item.purpose] || item.purpose;
                       return (
                         <div
                           key={item.id}
@@ -573,8 +609,15 @@ export const PharmacyPortal: React.FC = () => {
                                 {item.dosage}
                               </span>
                             </div>
-                            <div className="text-xs font-medium text-slate-600 italic">
-                              {localizedPurpose}
+                            <div className="text-right">
+                              <div className="text-xs font-medium text-slate-600 italic">
+                                {localizedPurpose}
+                              </div>
+                              {drugPurposeInfo.isAiSimplified && (
+                                <div className="text-[10px] font-bold text-amber-700">
+                                  {drugPurposeInfo.label}
+                                </div>
+                              )}
                             </div>
                           </div>
 

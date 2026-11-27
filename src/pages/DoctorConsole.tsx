@@ -48,6 +48,10 @@ import {
 } from '../crypto/core';
 import { getNextServedItem, simulateServiceOrder } from '../queue/priorityQueue';
 import { fetchClinicalBrief, AI_BRIEF_MODEL_NOTICE } from '../services/aiBrief';
+import { BiomarkerTimeline } from '../components/biomarkers/BiomarkerTimeline';
+import { analyzeAllBiomarkerTrends } from '../services/trendEngine';
+import { checkMedicationInteractions } from '../config/drugInteractions';
+import { liveTraceService } from '../services/liveTrace';
 import { 
   QueueItem, 
   Patient, 
@@ -280,6 +284,10 @@ export const DoctorConsole: React.FC = () => {
           })
         ).then(() => {
           setVerifiedReceiptIds(verifiedSet);
+          liveTraceService.emit('RECEIPTS_VERIFIED', {
+            validCount: verifiedSet.size,
+            totalCount: patientReceipts.length,
+          });
         });
       } else {
         setVerifiedReceiptIds(new Set());
@@ -440,6 +448,11 @@ export const DoctorConsole: React.FC = () => {
       setIsUnlocked(true);
       setShowPinModal(false);
       setSessionSecondsRemaining(600); // 10 min countdown
+
+      liveTraceService.emit('SESSION_DECRYPTED', {
+        recordCount: decryptedList.length,
+        ttlSeconds: 600,
+      });
     } catch (err: unknown) {
       setPinError((err as Error).message || 'Decryption failed.');
     } finally {
@@ -494,11 +507,22 @@ export const DoctorConsole: React.FC = () => {
           daysAgo,
           priorDecryptedRecord: priorRecord,
         });
+        liveTraceService.emit('DUPLICATE_CHECK', {
+          testCode,
+          recencyDays: rule.recencyDays,
+          isDuplicate: true,
+          avertedCost: rule.estCostInr,
+        });
         return;
       }
     }
 
     setDuplicateWarning(null);
+    liveTraceService.emit('DUPLICATE_CHECK', {
+      testCode,
+      recencyDays: rule.recencyDays,
+      isDuplicate: false,
+    });
     // A5: No recent receipt found
     setNoReceiptFoundNotice(true);
   };
@@ -1212,6 +1236,11 @@ export const DoctorConsole: React.FC = () => {
             </div>
           )}
 
+          {/* F3: Biomarker Timeline (Deterministic Drift Engine) */}
+          {activePatient && isUnlocked && decryptedRecords.length > 0 && (
+            <BiomarkerTimeline trends={analyzeAllBiomarkerTrends(decryptedRecords)} />
+          )}
+
           {/* SECTION 3: AI Clinical Brief (Gemini Decision Support Proxy) */}
           {activePatient && (
             <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
@@ -1293,6 +1322,24 @@ export const DoctorConsole: React.FC = () => {
                     </div>
                   </div>
 
+                  {aiBrief.explanation && (
+                    <div className="p-3 bg-white rounded-xl border border-purple-100 space-y-1 text-xs">
+                      <div className="font-bold text-purple-900">Clinical Narrative Explanation (Plain Language)</div>
+                      <p className="text-slate-700 leading-relaxed">{aiBrief.explanation}</p>
+                    </div>
+                  )}
+
+                  {aiBrief.suggested_questions && aiBrief.suggested_questions.length > 0 && (
+                    <div className="p-3 bg-white rounded-xl border border-purple-100 space-y-1 text-xs">
+                      <div className="font-bold text-purple-900">Suggested Clinical Inquiries for Doctor</div>
+                      <ul className="list-disc list-inside space-y-1 text-slate-600">
+                        {aiBrief.suggested_questions.map((q, idx) => (
+                          <li key={idx}>{q}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
                   <p className="text-[11px] text-purple-800/80 italic border-t border-purple-200/60 pt-2">
                     Notice: {aiBrief.notice || t('doctor.briefDisclaimer')}
                   </p>
@@ -1361,6 +1408,9 @@ export const DoctorConsole: React.FC = () => {
                   ? (stockEntry[1].inStock ? (stockEntry[1].quantity < 50 ? 'Low Stock' : 'In Stock') : 'Out of Stock')
                   : null;
 
+                const activePrescriptions = activePatient ? storageService.getPrescriptions(activePatient.id) : [];
+                const detectedInteractions = checkMedicationInteractions(drugName, activePrescriptions);
+
                 return (
                   <div className="space-y-3">
                     {detectedAllergy && (
@@ -1371,6 +1421,33 @@ export const DoctorConsole: React.FC = () => {
                           <span className="block text-[11px] font-normal text-rose-700 mt-0.5">
                             decision support: clinician validates (no interaction rules)
                           </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* F5: Seeded Interaction / Duplicate-Therapy Warning */}
+                    {detectedInteractions.length > 0 && (
+                      <div className="p-3.5 rounded-xl bg-amber-50 border-2 border-amber-300 text-amber-950 text-xs font-bold space-y-2">
+                        <div className="flex items-start gap-2">
+                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                          <div>
+                            <span>⚠️ Medication Interaction / Duplicate Therapy Warning</span>
+                            <span className="block text-[10px] font-mono text-amber-800 bg-amber-100/80 px-1.5 py-0.2 rounded border border-amber-200 mt-0.5 inline-block">
+                              synthetic demo data, not clinical guidance
+                            </span>
+                          </div>
+                        </div>
+                        {detectedInteractions.map((inter, i) => (
+                          <div key={i} className="pl-6 text-[11px] text-amber-900 space-y-0.5">
+                            <div>
+                              Order <strong>{inter.orderedDrug}</strong> conflicts with active <strong>{inter.existingDrug}</strong> from {inter.sourceHospitalId}:
+                            </div>
+                            <div className="font-semibold text-slate-800">{inter.warningText}</div>
+                            <div className="text-[10px] italic text-amber-800">{inter.rule.recommendation}</div>
+                          </div>
+                        ))}
+                        <div className="pl-6 text-[10px] text-amber-800 font-semibold border-t border-amber-200/60 pt-1">
+                          Clinician decides. AI output not clinically validated.
                         </div>
                       </div>
                     )}

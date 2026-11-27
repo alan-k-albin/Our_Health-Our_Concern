@@ -177,5 +177,7 @@ export interface AIBriefResponse {
   lab_trends: string[];
   recent_scans: string[];
   duplicate_warnings: string[];
-  notice: string; // "Clinician decides. Decision-support only, no diagnosis."
+  explanation?: string;
+  suggested_questions?: string[];
+  notice: string; // "Clinician decides. AI output not clinically validated."
 }

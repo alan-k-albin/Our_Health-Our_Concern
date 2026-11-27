@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { SEED_PATIENTS, SEED_RECEIPTS, SEED_ENCRYPTED_RECORDS, SEED_QUEUE_ITEMS } from '../data/seedData';
 import { HOSPITALS, HOSPITAL_REGISTRY } from '../config/hospitals';
+import { storageService } from '../services/storage';
+import { isConnected } from '../services/firebase';
 
 describe('Seed Data Integrity (P0 Item 1)', () => {
   it('should seed exactly 3 hospitals with valid ECDSA P-256 public keys', () => {
@@ -77,5 +79,31 @@ describe('Seed Data Integrity (P0 Item 1)', () => {
     expect(priorityItem).toBeDefined();
     expect(priorityItem?.priorityFlag).toBe(true);
     expect(priorityItem?.attendantCoToken).toBeDefined();
+  });
+
+  it('Part E3: resetDemoData should re-initialize clean synthetic seed and restore all 5 personas', async () => {
+    await storageService.initStorage();
+    const initialPatients = storageService.getPatients();
+    expect(initialPatients.length).toBeGreaterThanOrEqual(5);
+
+    // Call resetDemoData
+    await storageService.resetDemoData();
+    const restoredPatients = storageService.getPatients();
+    expect(restoredPatients).toHaveLength(5);
+    const names = restoredPatients.map((p) => p.name);
+    expect(names).toContain('Kalyani Amma');
+    expect(names).toContain('Ramesh Verma');
+    expect(names).toContain('Priya Nair');
+    expect(names).toContain('Rajesh Kumar');
+    expect(names).toContain('Ananya Sen');
+
+    // Verify receipts restored
+    const receipts = storageService.getReceipts('P-1005');
+    expect(receipts.some((r) => r.testCode === 'RAD-MRI-BRAIN')).toBe(true);
+  });
+
+  it('Part E3: should properly expose offline mode indicator status', () => {
+    // isConnected is a boolean indicating Firebase connection status (false in unit tests / offline mode)
+    expect(typeof isConnected).toBe('boolean');
   });
 });

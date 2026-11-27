@@ -117,6 +117,27 @@ rules_version = '2';
 //   - hearingImpaired: bool (optional legacy) - Legacy visual-only alert flag
 //   - estimatedWaitMinutes: number (optional legacy, 0-1440) - Estimated wait time in minutes
 //
+// Collection: channels
+// Document ID: sessionId (e.g., 'CR-A7X9')
+// Fields:
+//   - sessionId: string (required, 1-64 chars, immutable) - Ephemeral session identifier
+//   - doctorEphPubJwk: map (required, immutable) - Doctor ephemeral ECDH public key JWK
+//       * kty: 'EC'
+//       * crv: 'P-256'
+//       * x: string (max 100 chars)
+//       * y: string (max 100 chars)
+//   - createdAt: string (required, 10-40 chars, ISO 8601 string, immutable)
+//   - expiresAt: number (required, > 0) - Timestamp in milliseconds
+//   - status: string (required, 'waiting' | 'sent' | 'completed' | 'expired')
+//   - patientEphPubJwk: map (optional, valid EC P-256 JWK) - Patient ephemeral ECDH public key JWK
+//       * kty: 'EC'
+//       * crv: 'P-256'
+//       * x: string (max 100 chars)
+//       * y: string (max 100 chars)
+//   - ivHex: string (optional, max 64 chars) - AES-GCM initialization vector hex
+//   - ciphertextHex: string (optional, max 100000 chars) - Encrypted handshake payload hex
+//   - updatedAt: string (optional, max 40 chars) - ISO 8601 update timestamp
+//
 // ============================================================================
 
 service cloud.firestore {
@@ -286,6 +307,30 @@ service cloud.firestore {
         && (!('estimatedWaitMinutes' in data) || (data.estimatedWaitMinutes is number && data.estimatedWaitMinutes >= 0 && data.estimatedWaitMinutes <= 1440));
     }
 
+    // Ephemeral handshake channel schema validator
+    function isValidChannel(data) {
+      let requiredKeys = [
+        'sessionId', 'doctorEphPubJwk', 'createdAt', 'expiresAt', 'status'
+      ];
+      let allowedKeys = [
+        'sessionId', 'doctorEphPubJwk', 'createdAt', 'expiresAt', 'status',
+        'patientEphPubJwk', 'ivHex', 'ciphertextHex', 'updatedAt'
+      ];
+
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 64
+        && isValidEcdhJwk(data.doctorEphPubJwk)
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40
+        && data.expiresAt is number && data.expiresAt > 0
+        && data.status in ['waiting', 'sent', 'completed', 'expired']
+        && (data.status != 'sent' || ('patientEphPubJwk' in data && 'ivHex' in data && 'ciphertextHex' in data))
+        && (!('patientEphPubJwk' in data) || isValidEcdhJwk(data.patientEphPubJwk))
+        && (!('ivHex' in data) || (data.ivHex is string && data.ivHex.size() <= 64))
+        && (!('ciphertextHex' in data) || (data.ciphertextHex is string && data.ciphertextHex.size() <= 100000))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
+    }
+
     // ===============================================================
     // Collection Match Rules
     // ===============================================================
@@ -346,6 +391,22 @@ service cloud.firestore {
                     && (!('patientPublicId' in resource.data) || areImmutableFieldsUnchanged(['patientPublicId']))
                     && request.resource.data.id == queueId;
       allow delete: if false;
+    }
+
+    // Channels Collection: Ephemeral phone-to-doctor ECDH handshake channels
+    match /channels/{sessionId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated()
+                    && isValidChannel(request.resource.data)
+                    && request.resource.data.status == 'waiting'
+                    && request.resource.data.keys().hasOnly(['sessionId', 'doctorEphPubJwk', 'createdAt', 'expiresAt', 'status'])
+                    && request.resource.data.sessionId == sessionId;
+      allow update: if isAuthenticated()
+                    && isValidChannel(request.resource.data)
+                    && request.resource.data.status in ['sent', 'completed', 'expired']
+                    && areImmutableFieldsUnchanged(['sessionId', 'doctorEphPubJwk', 'createdAt'])
+                    && request.resource.data.sessionId == sessionId;
+      allow delete: if isAuthenticated();
     }
   }
 }

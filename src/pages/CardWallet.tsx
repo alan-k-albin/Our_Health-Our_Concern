@@ -16,7 +16,9 @@ import {
   FileText, 
   Timer, 
   Eye,
-  EyeOff
+  EyeOff,
+  Smartphone,
+  CheckCircle2
 } from 'lucide-react';
 import { storageService } from '../services/storage';
 import { 
@@ -32,6 +34,12 @@ import {
   randomBytes,
   bytesToHex
 } from '../crypto/core';
+import { 
+  getChannelSession, 
+  sendPatientChannelPayload, 
+  ChannelDoc, 
+  PatientHandshakePayload 
+} from '../services/channelHandshake';
 import { HOSPITAL_REGISTRY } from '../config/hospitals';
 import { Patient, TestReceipt, DecryptedRecordPayload, QueueItem } from '../types';
 import { QueueAlertBanner } from '../components/queue/QueueAlertBanner';
@@ -51,6 +59,17 @@ export const CardWallet: React.FC = () => {
   const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
   const [sessionSecondsLeft, setSessionSecondsLeft] = useState<number>(0);
   const [decryptedRecords, setDecryptedRecords] = useState<DecryptedRecordPayload[]>([]);
+  
+  // Channel Pairing State (Part B: Phone-to-Doctor Handshake)
+  const [showPairModal, setShowPairModal] = useState<boolean>(false);
+  const [pairSessionIdInput, setPairSessionIdInput] = useState<string>('');
+  const [activeChannelDoc, setActiveChannelDoc] = useState<ChannelDoc | null>(null);
+  const [pairPinInput, setPairPinInput] = useState<string>('');
+  const [pairShareReceipts, setPairShareReceipts] = useState<boolean>(true);
+  const [pairShareHistory, setPairShareHistory] = useState<boolean>(true);
+  const [pairError, setPairError] = useState<string | null>(null);
+  const [pairMatchCode, setPairMatchCode] = useState<string | null>(null);
+  const [isPairingSending, setIsPairingSending] = useState<boolean>(false);
   
   // PIN modal & rate limit state
   const [pinInput, setPinInput] = useState<string>('');
@@ -103,6 +122,22 @@ export const CardWallet: React.FC = () => {
     });
     return unsub;
   }, [activePatient]);
+
+  // Auto-open pairing modal if channel parameter present in URL (Part B)
+  useEffect(() => {
+    const channelParam = searchParams.get('channel');
+    if (channelParam) {
+      setPairSessionIdInput(channelParam);
+      setShowPairModal(true);
+      getChannelSession(channelParam)
+        .then((doc) => {
+          if (doc) setActiveChannelDoc(doc);
+        })
+        .catch((err) => {
+          setPairError(err.message || 'Invalid or expired channel pairing link');
+        });
+    }
+  }, [searchParams]);
 
   // 1. Initial Load & Subscriptions
   useEffect(() => {
@@ -394,6 +429,147 @@ export const CardWallet: React.FC = () => {
     setIsBenchmarking(false);
   };
 
+  // Verify or lookup channel session (Part B: Phone-to-Doctor Handshake)
+  const handleVerifyChannel = async (idToVerify?: string) => {
+    const targetId = (idToVerify || pairSessionIdInput).trim().toUpperCase();
+    if (!targetId) {
+      setPairError('Please enter a session code or scan a QR');
+      return;
+    }
+    setPairError(null);
+    try {
+      const channel = await getChannelSession(targetId);
+      if (!channel) {
+        setPairError(`Channel ${targetId} not found or expired (2-minute window)`);
+        return;
+      }
+      setActiveChannelDoc(channel);
+    } catch (err: any) {
+      setPairError(err.message || 'Failed to retrieve channel session');
+    }
+  };
+
+  // Submit handshake from patient phone (Part B)
+  const handlePairSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePatient || !activeChannelDoc) return;
+
+    if (!/^\d{6}$/.test(pairPinInput)) {
+      setPairError('Please enter your 6-digit Card PIN');
+      return;
+    }
+
+    const rateStatus = checkPinRateLimit(activePatient.id);
+    if (rateStatus.lockoutSecondsRemaining > 0) {
+      setPairError(`Device locked. Please wait ${rateStatus.lockoutSecondsRemaining}s.`);
+      return;
+    }
+
+    setIsPairingSending(true);
+    setPairError(null);
+
+    try {
+      // 1. Get physical card store and unwrap patient private key
+      const cardStore = storageService.getCardStore(activePatient.id);
+      if (!cardStore) {
+        throw new Error('Card cryptographic store not found on this device');
+      }
+
+      const salt = new Uint8Array(
+        cardStore.saltHex.match(/.{1,2}/g)!.map((byte) => parseInt(byte, 16))
+      );
+
+      const wrappingKey = await derivePinWrappingKey(
+        pairPinInput,
+        cardStore.cardSecretHex,
+        salt,
+        cardStore.iterations
+      );
+
+      let patientPrivateKey: CryptoKey;
+      try {
+        const [ivHex, wrappedHex] = cardStore.wrappedPrivateKeyPinHex.includes(':')
+          ? cardStore.wrappedPrivateKeyPinHex.split(':')
+          : [cardStore.saltHex.slice(0, 24), cardStore.wrappedPrivateKeyPinHex];
+
+        patientPrivateKey = await unwrapPrivateKey(
+          wrappedHex,
+          ivHex,
+          wrappingKey,
+          'deriveKey'
+        );
+      } catch {
+        const status = recordPinAttempt(activePatient.id, false);
+        if (status.lockoutSecondsRemaining > 0) {
+          throw new Error(`3 failed attempts. Card locked for ${status.lockoutSecondsRemaining}s.`);
+        }
+        throw new Error(`Incorrect PIN. ${status.remainingAttempts} attempt(s) remaining.`);
+      }
+
+      recordPinAttempt(activePatient.id, true);
+
+      // 2. Decrypt records locally if consented
+      const decryptedList: DecryptedRecordPayload[] = [];
+      if (pairShareHistory) {
+        const encryptedRecords = storageService.getEncryptedRecords(activePatient.id);
+        for (const rec of encryptedRecords) {
+          try {
+            const dec = await decryptRecordPayload(
+              {
+                ciphertextHex: rec.ciphertextHex,
+                ivHex: rec.ivHex,
+                ephemeralPublicKeyJwk: rec.ephemeralPublicKeyJwk,
+                wrappedContentKeyHex: rec.wrappedContentKeyHex,
+              },
+              patientPrivateKey
+            );
+            decryptedList.push(dec);
+          } catch (decErr) {
+            console.warn(`Failed decrypting record ${rec.recordId} for transfer:`, decErr);
+          }
+        }
+      }
+
+      // 3. Assemble patient handshake payload
+      const payload: PatientHandshakePayload = {
+        patientId: activePatient.id,
+        patientName: activePatient.name,
+        receipts: pairShareReceipts ? receipts : [],
+        decryptedRecords: decryptedList,
+        consent: {
+          shareReceipts: pairShareReceipts,
+          shareHistory: pairShareHistory,
+        },
+      };
+
+      // 4. Encrypt to doctor ephemeral public key and update channel
+      const result = await sendPatientChannelPayload(
+        activeChannelDoc.sessionId,
+        payload,
+        activeChannelDoc.doctorEphPubJwk
+      );
+
+      setPairMatchCode(result.matchCode);
+    } catch (err: any) {
+      setPairError(err.message || 'Pairing transmission failed');
+    } finally {
+      setIsPairingSending(false);
+    }
+  };
+
+  const handleClosePairModal = () => {
+    setShowPairModal(false);
+    setPairSessionIdInput('');
+    setActiveChannelDoc(null);
+    setPairPinInput('');
+    setPairMatchCode(null);
+    setPairError(null);
+    if (searchParams.has('channel')) {
+      searchParams.delete('channel');
+      setSearchParams(searchParams);
+    }
+  };
+
   if (!activePatient) {
     return (
       <div className="flex items-center justify-center min-h-[50vh]">
@@ -624,6 +800,21 @@ export const CardWallet: React.FC = () => {
                 </code>
               </div>
             )}
+
+            {/* Phone-to-Doctor Terminal Pairing Trigger (Part B) */}
+            <div className="pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPairModal(true);
+                  setPairError(null);
+                }}
+                className="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center gap-2"
+              >
+                <Smartphone className="w-4 h-4" />
+                <span>Pair Phone with Doctor's Terminal</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -971,6 +1162,194 @@ export const CardWallet: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Part B: Phone-to-Doctor Handshake Modal */}
+      {showPairModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-in zoom-in-95 duration-200">
+            <div className="text-center space-y-1">
+              <div className="w-12 h-12 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center mx-auto mb-2">
+                <Smartphone className="w-6 h-6" />
+              </div>
+              <h3 className="font-bold text-lg text-slate-900">Pair Phone with Doctor's Terminal</h3>
+              <p className="text-xs text-slate-500">
+                Transmit your health card to the doctor's consultation monitor via ephemeral ECDH encryption. PIN stays on your phone.
+              </p>
+            </div>
+
+            {pairMatchCode ? (
+              /* Success / Match Code Screen */
+              <div className="space-y-4">
+                <div className="p-5 rounded-2xl bg-emerald-50 border-2 border-emerald-500 text-center space-y-2">
+                  <div className="text-xs font-bold text-emerald-800 uppercase tracking-wider flex items-center justify-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <span>Security Match Code</span>
+                  </div>
+                  <div className="text-4xl font-mono font-black tracking-widest text-emerald-950 py-1">
+                    {pairMatchCode}
+                  </div>
+                  <p className="text-xs text-emerald-800 font-medium leading-relaxed">
+                    Verify this 4-digit code matches the code on the doctor's monitor before the doctor accepts the transfer.
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
+                  <div className="font-semibold text-slate-800">Transfer Summary:</div>
+                  <div>• Cardholder: <strong>{activePatient.name}</strong> ({activePatient.id})</div>
+                  <div>• Signed Receipts Shared: <strong>{pairShareReceipts ? receipts.length : 0}</strong></div>
+                  <div>• Clinical History Records Shared: <strong>{pairShareHistory ? 'Yes' : 'No'}</strong></div>
+                  <div>• Channel ID: <code className="font-mono text-slate-700">{activeChannelDoc?.sessionId}</code></div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleClosePairModal}
+                  className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition"
+                >
+                  Done
+                </button>
+              </div>
+            ) : !activeChannelDoc ? (
+              /* Step 1: Connect to Terminal Session */
+              <div className="space-y-4">
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    Enter Doctor Terminal Short Code:
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={pairSessionIdInput}
+                      onChange={(e) => setPairSessionIdInput(e.target.value.toUpperCase())}
+                      placeholder="e.g. CR-A4B2"
+                      className="flex-1 text-base font-mono font-bold uppercase py-2.5 px-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleVerifyChannel()}
+                      disabled={!pairSessionIdInput.trim()}
+                      className="px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition disabled:opacity-50"
+                    >
+                      Connect
+                    </button>
+                  </div>
+                  <span className="text-[11px] text-slate-400 mt-1 block">
+                    Displayed under the QR code on the Doctor Console.
+                  </span>
+                </div>
+
+                {pairError && (
+                  <div className="text-xs text-red-600 font-medium bg-red-50 p-2.5 rounded-lg border border-red-200">
+                    {pairError}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleClosePairModal}
+                  className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              /* Step 2: Patient PIN & Consent on Phone */
+              <form onSubmit={handlePairSubmit} className="space-y-4">
+                <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between text-xs">
+                  <div>
+                    <span className="text-sky-700 font-semibold block">Connected to Doctor Terminal:</span>
+                    <strong className="text-sky-950 font-mono text-sm">{activeChannelDoc.sessionId}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveChannelDoc(null)}
+                    className="text-[11px] text-sky-600 underline font-semibold"
+                  >
+                    Change
+                  </button>
+                </div>
+
+                {/* Patient-Only PIN Entry */}
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    Enter Your 6-Digit Card PIN:
+                  </label>
+                  <input
+                    type="password"
+                    maxLength={6}
+                    value={pairPinInput}
+                    onChange={(e) => setPairPinInput(e.target.value.replace(/\D/g, ''))}
+                    placeholder="••••••"
+                    className="w-full text-center tracking-[0.5em] text-2xl font-bold py-2.5 px-4 rounded-xl border border-slate-300 focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    autoFocus
+                  />
+                  <span className="text-[11px] text-slate-500 mt-1 block">
+                    Entered strictly on this phone. PIN is never transmitted over the network.
+                  </span>
+                  {isDemoMode && (
+                    <div className="mt-1 text-[11px] text-slate-500">
+                      Demo PIN for {activePatient.name}: <strong className="font-mono text-slate-800">{storageService.getDemoPin(activePatient.id)}</strong>
+                    </div>
+                  )}
+                </div>
+
+                {/* Patient Granular Consent */}
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div className="text-xs font-bold text-slate-800">Patient Data Consent:</div>
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pairShareReceipts}
+                      onChange={(e) => setPairShareReceipts(e.target.checked)}
+                      className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    />
+                    <span>Share signed test receipts (enables duplicate test check)</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pairShareHistory}
+                      onChange={(e) => setPairShareHistory(e.target.checked)}
+                      className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    />
+                    <span>Share minimized clinical history for this consultation</span>
+                  </label>
+                </div>
+
+                {pairError && (
+                  <div className="text-xs text-red-600 font-medium bg-red-50 p-2.5 rounded-lg border border-red-200">
+                    {pairError}
+                  </div>
+                )}
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleClosePairModal}
+                    className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isPairingSending || pairPinInput.length !== 6 || (!pairShareReceipts && !pairShareHistory)}
+                    className="flex-1 py-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition disabled:opacity-50 flex items-center justify-center gap-1.5"
+                  >
+                    {isPairingSending ? (
+                      <>
+                        <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        <span>Encrypting...</span>
+                      </>
+                    ) : (
+                      <span>Transmit to Terminal</span>
+                    )}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

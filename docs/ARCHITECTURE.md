@@ -62,6 +62,50 @@ flowchart TD
 - Doctor workstations verify signatures offline with zero internet access and zero database lookups.
 - **Central Storage Architecture (Honest Disclosure)**: Signed receipt metadata (`testCode`, `category`, `performedAt`, `issuerHospitalId`, `reportHash`) is readable in the central `receipts` Firestore collection and localStorage to support cross-department queue routing, demo sync, and offline caching. Full clinical findings, impressions, and diagnoses remain **strictly encrypted ciphertext** in the `encrypted_records` collection and are decrypted only in-memory upon patient PIN entry.
 
+### 2.4 Phone-to-Doctor Channel Handshake Protocol (Part B)
+
+When a patient uses their smartphone (`/card`) as their virtual health card, the PIN is entered **strictly on the patient's phone** and never typed onto the doctor's workstation keyboard.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant D as Doctor Console
+    participant C as Channel Doc (Firestore / channels/{sessionId})
+    participant P as Patient Phone (/card)
+
+    Note over D: 1. Doctor initiates session
+    D->>D: Generate Ephemeral ECDH P-256 Keypair in memory only
+    D->>C: Create channels/{sessionId} (doctorEphPub, expiresAt: 2m, status: "waiting")
+    D->>D: Display QR code (URL) and Short Code (e.g. CR-A4B2)
+
+    Note over P: 2. Patient scans QR or enters short code
+    P->>C: Read channel document (verify < 2 min expiry)
+    P->>P: Patient enters 6-digit Card PIN ON PHONE ONLY
+    P->>P: Unwrap patient private key & decrypt records locally in memory
+    P->>P: Generate Ephemeral ECDH P-256 Keypair
+    P->>P: Derive shared secret: ECDH(PatientEphPriv, DoctorEphPub) + HKDF-SHA256
+    P->>P: Encrypt consented payload via AES-256-GCM
+    P->>P: Compute 4-digit Match Code: SHA-256(doctorEphPub || patientEphPub)
+    P->>C: Update channels/{sessionId} (patientEphPub, iv, ciphertext, status: "sent")
+
+    Note over D,P: 3. Visual Match Code Verification
+    C-->>D: Realtime snapshot triggers on Doctor Console
+    D->>D: Derive shared secret: ECDH(DoctorEphPriv, PatientEphPub) + HKDF-SHA256
+    D->>D: Decrypt payload in memory via AES-256-GCM
+    D->>D: Compute 4-digit Match Code: SHA-256(doctorEphPub || patientEphPub)
+    Note over D,P: Doctor & Patient compare the same 4-digit code (e.g. [ 4819 ])
+    D->>D: Doctor confirms code matches patient screen & accepts session
+    D->>D: In-memory session begins (10-minute timeout)
+    D->>C: Delete channels/{sessionId} document immediately
+```
+
+#### Security Properties & Honest Boundaries of the Handshake:
+1. **PIN Never Leaves the Phone**: The patient's 6-digit PIN is processed strictly in the local phone browser runtime to unwrap their private key. The PIN is never transmitted over the network, never written to Firestore, and never exposed to the doctor's terminal.
+2. **Channel Holds ONLY Ciphertext**: The `channels/{sessionId}` Firestore document contains only ephemeral public keys and AES-256-GCM ciphertext. Central Firestore administrators or network snoopers cannot read patient names, receipts, or diagnoses.
+3. **Match Code MITM Protection**: The 4-digit numeric match code derived from `SHA-256(doctorEphPub || patientEphPub)` helps detect public key substitution or Man-in-the-Middle (MITM) tampering **only if the patient and doctor actively compare the codes on their respective screens before acceptance**.
+4. **Network Connectivity Requirement**: Unlike physical card taps (which operate 100% offline using bundled hospital public keys), the phone-to-doctor handshake flow requires active internet/network connectivity to synchronize the ephemeral channel document.
+5. **Strict 2-Minute Pairing Timeout & Auto-Deletion**: Channel pairing requests expire automatically after 120 seconds. Upon doctor confirmation, the channel document is deleted immediately from the database.
+
 ---
 
 ## 3. Honest Threat Model & Security Boundaries

@@ -23,9 +23,8 @@ import {
   Check,
   AlertOctagon,
   Info,
-  QrCode,
-  Radio,
-  Smartphone
+  Smartphone,
+  CreditCard
 } from 'lucide-react';
 import { storageService } from '../services/storage';
 import { isConnected } from '../services/firebase';
@@ -61,6 +60,14 @@ import {
   PrescriptionItem, 
   AIBriefResponse 
 } from '../types';
+import QRCode from 'qrcode';
+import { 
+  createDoctorChannelSession, 
+  subscribeToChannelSession, 
+  decryptDoctorChannelPayload, 
+  deleteChannelSession, 
+  PatientHandshakePayload 
+} from '../services/channelHandshake';
 
 export const DoctorConsole: React.FC = () => {
   const { t } = useTranslation();
@@ -148,15 +155,60 @@ export const DoctorConsole: React.FC = () => {
   );
   const [breakGlassError, setBreakGlassError] = useState<string | null>(null);
   const [showHandshakeModal, setShowHandshakeModal] = useState<boolean>(false);
-  const [nfcSupported, setNfcSupported] = useState<boolean>(false);
-  const [handshakeConnected, setHandshakeConnected] = useState<boolean>(false);
 
-  // Check Web NFC support
+  // Part B: Phone-to-Doctor Channel Handshake State
+  const [channelSessionId, setChannelSessionId] = useState<string | null>(null);
+  const [channelShortCode, setChannelShortCode] = useState<string | null>(null);
+  const [channelQrUrl, setChannelQrUrl] = useState<string>('');
+  const [doctorEphPrivKey, setDoctorEphPrivKey] = useState<CryptoKey | null>(null);
+  const [channelMatchCode, setChannelMatchCode] = useState<string | null>(null);
+  const [channelDecryptedPayload, setChannelDecryptedPayload] = useState<PatientHandshakePayload | null>(null);
+  const [channelError, setChannelError] = useState<string | null>(null);
+  const [channelTimerSeconds, setChannelTimerSeconds] = useState<number>(120);
+  const [handshakeStep, setHandshakeStep] = useState<'qr' | 'confirm'>('qr');
+
+  // Channel Pairing Countdown Timer (2 minutes)
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'NDEFReader' in window) {
-      setNfcSupported(true);
+    let timer: NodeJS.Timeout | null = null;
+    if (showHandshakeModal && channelSessionId && handshakeStep === 'qr') {
+      timer = setInterval(() => {
+        setChannelTimerSeconds((prev) => {
+          if (prev <= 1) {
+            setChannelError('Pairing window expired (2 min timeout). Please generate a new QR / code.');
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
     }
-  }, []);
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  }, [showHandshakeModal, channelSessionId, handshakeStep]);
+
+  // Channel Real-Time Subscription
+  useEffect(() => {
+    if (!channelSessionId || !doctorEphPrivKey || !showHandshakeModal) return;
+
+    const unsub = subscribeToChannelSession(channelSessionId, async (channel) => {
+      if (!channel) return;
+      if (channel.status === 'sent' && doctorEphPrivKey) {
+        try {
+          const { payload, matchCode } = await decryptDoctorChannelPayload(channel, doctorEphPrivKey);
+          setChannelMatchCode(matchCode);
+          setChannelDecryptedPayload(payload);
+          setHandshakeStep('confirm');
+          setChannelError(null);
+        } catch (err: any) {
+          setChannelError(err?.message || 'Failed to decrypt patient payload');
+        }
+      }
+    });
+
+    return () => {
+      unsub();
+    };
+  }, [channelSessionId, doctorEphPrivKey, showHandshakeModal]);
 
   // Update break-glass timer countdown
   useEffect(() => {
@@ -258,7 +310,103 @@ export const DoctorConsole: React.FC = () => {
     setNoReceiptFoundNotice(false);
     setShowPriorFindingsInline(false);
     setSessionSecondsRemaining(600);
+    if (channelSessionId) {
+      deleteChannelSession(channelSessionId);
+      setChannelSessionId(null);
+      setDoctorEphPrivKey(null);
+    }
     if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
+  };
+
+  // Open "Receive patient from phone" Handshake Modal (B1)
+  const handleOpenReceiveFromPhone = async () => {
+    try {
+      setChannelError(null);
+      setHandshakeStep('qr');
+      setChannelMatchCode(null);
+      setChannelDecryptedPayload(null);
+      setChannelTimerSeconds(120);
+
+      const session = await createDoctorChannelSession();
+      setChannelSessionId(session.sessionId);
+      setChannelShortCode(session.shortCode);
+      setDoctorEphPrivKey(session.privateKey);
+
+      const pairingUrl = `${window.location.origin}/card?channel=${encodeURIComponent(session.sessionId)}`;
+      QRCode.toDataURL(pairingUrl, { width: 200, margin: 1 }, (err, url) => {
+        if (!err && url) setChannelQrUrl(url);
+      });
+
+      setShowHandshakeModal(true);
+    } catch (err: any) {
+      setChannelError(err?.message || 'Failed to initialize channel session');
+    }
+  };
+
+  const handleCloseHandshakeModal = () => {
+    if (channelSessionId) {
+      deleteChannelSession(channelSessionId);
+    }
+    setShowHandshakeModal(false);
+    setChannelSessionId(null);
+    setDoctorEphPrivKey(null);
+    setChannelMatchCode(null);
+    setChannelDecryptedPayload(null);
+  };
+
+  // Confirm Match Code & Accept Decrypted Session (B3)
+  const handleConfirmChannelHandshake = () => {
+    if (!channelDecryptedPayload || !channelSessionId) return;
+
+    const matchedPatient = storageService.getPatient(channelDecryptedPayload.patientId) || {
+      id: channelDecryptedPayload.patientId,
+      name: channelDecryptedPayload.patientName,
+      age: 45,
+      gender: 'other' as const,
+      hasPhone: true,
+      recoveryCode: 'RECV-HANDSHAKE',
+      bloodGroup: 'B+',
+      drugAllergies: [],
+      criticalConditions: [],
+      accessibility: { mobility: 'standard' as const, vision: 'standard' as const, hearing: 'standard' as const, cognitive: 'standard' as const, attendant: false, preferredLanguage: 'en' as const },
+      publicKeyHex: '',
+      wrappedPrivateKeyRecoveryHex: '',
+    };
+
+    setActivePatient(matchedPatient);
+
+    if (channelDecryptedPayload.consent.shareReceipts) {
+      setReceipts(channelDecryptedPayload.receipts);
+      const verifiedSet = new Set<string>();
+      Promise.all(
+        channelDecryptedPayload.receipts.map(async (r) => {
+          const hospital = HOSPITAL_REGISTRY.get(r.issuerHospitalId);
+          if (hospital) {
+            const valid = await verifyReceipt(r, hospital.publicKeyJwk);
+            if (valid) verifiedSet.add(r.receiptId);
+          }
+        })
+      ).then(() => {
+        setVerifiedReceiptIds(verifiedSet);
+      });
+    } else {
+      setReceipts([]);
+    }
+
+    if (channelDecryptedPayload.consent.shareHistory) {
+      setDecryptedRecords(channelDecryptedPayload.decryptedRecords);
+    } else {
+      setDecryptedRecords([]);
+    }
+
+    setIsUnlocked(true);
+    setSessionSecondsRemaining(600);
+    setShowHandshakeModal(false);
+
+    // B4: Delete channel document after successful handshake & acceptance
+    deleteChannelSession(channelSessionId);
+    setChannelSessionId(null);
+    setDoctorEphPrivKey(null);
   };
 
   // Select a patient from the OPD Queue
@@ -839,12 +987,12 @@ export const DoctorConsole: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setShowHandshakeModal(true)}
-                      className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-slate-300"
-                      title="Pair patient card via QR code handshake or Web NFC"
+                      onClick={handleOpenReceiveFromPhone}
+                      className="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-indigo-200"
+                      title="Receive patient from phone via ephemeral ECDH handshake"
                     >
-                      <QrCode className="w-4 h-4 text-slate-600" />
-                      <span>Pair QR / NFC</span>
+                      <Smartphone className="w-4 h-4 text-indigo-600" />
+                      <span>Receive patient from phone</span>
                     </button>
                     <button
                       type="button"
@@ -947,9 +1095,19 @@ export const DoctorConsole: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="bg-white rounded-2xl p-12 text-center text-slate-400 border border-dashed border-slate-300">
-              <Users className="w-12 h-12 mx-auto mb-3 opacity-40" />
+            <div className="bg-white rounded-2xl p-12 text-center text-slate-400 border border-dashed border-slate-300 space-y-4">
+              <Users className="w-12 h-12 mx-auto opacity-40" />
               <p className="text-sm font-bold text-slate-600">{t('doctor.tapCardPrompt')}</p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={handleOpenReceiveFromPhone}
+                  className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm"
+                >
+                  <Smartphone className="w-4 h-4" />
+                  <span>Receive patient from phone</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -1739,71 +1897,159 @@ export const DoctorConsole: React.FC = () => {
         </div>
       )}
 
-      {/* QR HANDSHAKE & WEB NFC PAIRING MODAL (P2 Items 14 & 16) */}
-      {showHandshakeModal && activePatient && (
+      {/* PHONE-TO-DOCTOR CHANNEL HANDSHAKE MODAL (Part B: B1, B2, B3, B4) */}
+      {showHandshakeModal && (
         <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl border border-slate-200 space-y-5 text-center">
+            
+            {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-black text-slate-900 text-base flex items-center gap-2">
-                <QrCode className="w-5 h-5 text-teal-600" />
-                <span>Pair Patient Health Card</span>
-              </h3>
+              <div className="text-left">
+                <h3 className="font-black text-slate-900 text-base flex items-center gap-2">
+                  <Smartphone className="w-5 h-5 text-indigo-600" />
+                  <span>Receive Patient from Phone</span>
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Ephemeral ECDH P-256 pairing • PIN typed only on phone
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => setShowHandshakeModal(false)}
-                className="text-xs font-bold text-slate-400 hover:text-slate-600"
+                onClick={handleCloseHandshakeModal}
+                className="text-xs font-bold text-slate-400 hover:text-slate-600 p-1"
               >
                 Close
               </button>
             </div>
 
-            {/* QR Handshake Graphic */}
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 inline-block mx-auto">
-              <div className="w-44 h-44 bg-white p-3 rounded-xl border border-slate-300 shadow-xs flex flex-col items-center justify-center space-y-2">
-                <QrCode className="w-28 h-28 text-slate-800" />
-                <span className="font-mono text-[9px] text-slate-500 truncate max-w-[140px]">
-                  ID: {activePatient.id} • Terminal OPD-01
-                </span>
+            {/* Error Banner */}
+            {channelError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs font-semibold text-left">
+                ⚠️ {channelError}
               </div>
-            </div>
+            )}
 
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Patient can scan this terminal QR with their mobile card wallet (<strong>/card</strong>) or hold their physical NFC card to the terminal reader.
-            </p>
+            {/* STEP 1: QR & Short Code Display (Waiting for phone to scan & send) */}
+            {handshakeStep === 'qr' && (
+              <div className="space-y-4">
+                {/* 2-minute countdown timer */}
+                <div className="flex items-center justify-between text-xs bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 font-mono">
+                  <span className="text-slate-600 font-sans font-semibold">Pairing Window:</span>
+                  <span className={`font-bold ${channelTimerSeconds < 30 ? 'text-rose-600 animate-pulse' : 'text-slate-900'}`}>
+                    ⏱️ {Math.floor(channelTimerSeconds / 60)}:{String(channelTimerSeconds % 60).padStart(2, '0')}
+                  </span>
+                </div>
 
-            {/* Hardware Status: Web NFC */}
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-left space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                  <Radio className="w-3.5 h-3.5 text-teal-600" />
-                  <span>Web NFC Hardware:</span>
-                </span>
-                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
-                  nfcSupported ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
-                }`}>
-                  {handshakeConnected ? 'PAIRED' : nfcSupported ? 'HARDWARE ACTIVE' : 'DESKTOP / CAMERA QR'}
-                </span>
+                {/* Short Code Badge */}
+                <div className="p-3 bg-indigo-50 border-2 border-indigo-200 rounded-2xl">
+                  <span className="text-[10px] uppercase font-bold text-indigo-700 tracking-wider block">
+                    Pairing Short Code
+                  </span>
+                  <span className="text-2xl font-black font-mono text-indigo-950 tracking-widest">
+                    {channelShortCode || '...'}
+                  </span>
+                  <span className="text-[10px] text-indigo-600 block mt-0.5">
+                    Enter this code on the patient's phone (/card)
+                  </span>
+                </div>
+
+                {/* QR Code */}
+                {channelQrUrl ? (
+                  <div className="p-3 bg-white rounded-2xl border-2 border-slate-200 inline-block shadow-xs">
+                    <img src={channelQrUrl} alt="Pairing QR" className="w-44 h-44 mx-auto rounded-lg" />
+                    <span className="text-[9px] text-slate-400 font-mono block mt-1">
+                      SCAN WITH PHONE CAMERA
+                    </span>
+                  </div>
+                ) : (
+                  <div className="w-44 h-44 bg-slate-100 rounded-2xl border flex items-center justify-center mx-auto text-xs text-slate-400">
+                    Generating QR...
+                  </div>
+                )}
+
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Ask patient to open <strong>/card</strong> on their phone, scan this QR, and enter their 6-digit PIN on their phone.
+                </p>
+
+                {/* Single-device fallback button (B4) */}
+                <div className="border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleCloseHandshakeModal();
+                      handleTapCardPrompt();
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition flex items-center justify-center gap-1.5"
+                  >
+                    <CreditCard className="w-4 h-4 text-slate-500" />
+                    <span>Single-Device Demo Mode Tap (Fallback)</span>
+                  </button>
+                </div>
               </div>
-              <p className="text-[11px] text-slate-500">
-                {nfcSupported
-                  ? 'Ready to read NDEF card records on this terminal device.'
-                  : 'Web NFC is supported on Chrome for Android. Camera QR scan active for other browsers.'}
-              </p>
-            </div>
+            )}
 
-            {/* Quick Action Button for Demo */}
-            <button
-              type="button"
-              onClick={() => {
-                setHandshakeConnected(true);
-                setShowHandshakeModal(false);
-                handleTapCardPrompt();
-              }}
-              className="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs transition shadow-sm flex items-center justify-center gap-2"
-            >
-              <Smartphone className="w-4 h-4" />
-              <span>Simulate Card Tap & Prompt PIN</span>
-            </button>
+            {/* STEP 2: Match Code Confirmation & Decrypted Payload Review (B3) */}
+            {handshakeStep === 'confirm' && channelDecryptedPayload && (
+              <div className="space-y-4 text-left">
+                <div className="p-4 bg-emerald-50 border-2 border-emerald-300 rounded-2xl text-center space-y-2">
+                  <div className="flex items-center justify-center gap-1.5 text-xs font-black text-emerald-900 uppercase tracking-wider">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <span>Encrypted Payload Received</span>
+                  </div>
+                  
+                  {/* B2 / B3: 4-digit Match Code Comparison */}
+                  <div className="py-2">
+                    <span className="text-[11px] text-emerald-800 block font-semibold">
+                      Verify 4-Digit Match Code with Patient Phone:
+                    </span>
+                    <span className="text-3xl font-black font-mono text-emerald-950 tracking-widest bg-white px-4 py-1 rounded-xl border border-emerald-300 inline-block shadow-2xs mt-1">
+                      {channelMatchCode}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-emerald-800 leading-tight">
+                    Confirm that this exact 4-digit code matches the code displayed on the patient's phone before opening the clinical session.
+                  </p>
+                </div>
+
+                {/* Decrypted In-Memory Summary */}
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1 text-xs">
+                  <div className="font-bold text-slate-900 flex justify-between">
+                    <span>{channelDecryptedPayload.patientName}</span>
+                    <span className="font-mono text-slate-500">{channelDecryptedPayload.patientId}</span>
+                  </div>
+                  <div className="text-slate-600 text-[11px]">
+                    • {channelDecryptedPayload.receipts.length} verified offline receipts
+                  </div>
+                  <div className="text-slate-600 text-[11px]">
+                    • {channelDecryptedPayload.decryptedRecords.length} records decrypted in memory
+                  </div>
+                  <div className="text-[10px] text-slate-500 italic pt-1 border-t border-slate-200">
+                    Consent: Receipts {channelDecryptedPayload.consent.shareReceipts ? '✅' : '❌'} | History {channelDecryptedPayload.consent.shareHistory ? '✅' : '❌'}
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={handleCloseHandshakeModal}
+                    className="w-1/3 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmChannelHandshake}
+                    className="w-2/3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition shadow-sm flex items-center justify-center gap-1.5"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>Confirm Match & Load Session (10m)</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
           </div>
         </div>
       )}

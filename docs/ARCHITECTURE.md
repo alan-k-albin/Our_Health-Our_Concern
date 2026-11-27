@@ -229,6 +229,25 @@ sequenceDiagram
 - Decrypted data is **NEVER written to localStorage, IndexedDB, Firestore, service workers, or console logs**.
 - Session state is unconditionally wiped upon manual re-lock, 10-minute timeout expiration, or route navigation.
 
+### 3.13 Complete Enumeration of Centrally Stored & Plaintext Fields by Collection
+To uphold the zero-overclaim standard, the table below enumerates every field stored in each collection and its cryptographic exposure. System operators and Firestore rules can read all plaintext fields in central storage:
+
+| Collection Name | Storage Location | Plaintext Fields (Centrally Readable) | Encrypted / Ciphertext Fields | Never Stored Centrally (Client / Card Only) |
+| :--- | :--- | :--- | :--- | :--- |
+| **`patients`** | Firestore & central `localStorage` | `id`, `name`, `age`, `gender`, `hasPhone`, `phoneNumber`, `recoveryCode`, `bloodGroup`, `drugAllergies`, `criticalConditions`, `accessibility` (`mobility`, `vision`, `hearing`, `cognitive`, `attendant`, `preferredLanguage`), `publicKeyHex`, `isRevoked` | `wrappedPrivateKeyRecoveryHex` (recovery envelope) | `cardSecretHex`, `wrappedPrivateKeyPinHex`, raw numeric PIN |
+| **`receipts`** | Firestore & central `localStorage` | `receiptId`, `patientPublicId`, `testCode`, `testName`, `category`, `performedAt`, `issuerHospitalId`, `issuerHospitalName`, `reportHash`, `sensitive`, `signatureHex` | None (receipt metadata is visible centrally to enable offline duplicate checks) | Physical smart card store mirror |
+| **`records`** (`encrypted_records`) | Firestore & central `localStorage` | `recordId`, `patientPublicId`, `category`, `testCode`, `testName`, `date`, `issuerHospitalId`, `issuerHospitalName`, `ephemeralPublicKeyJwk`, `isEmergencySubset` | `ciphertextHex` (AES-256-GCM medical findings/impression), `ivHex` (96-bit), `wrappedContentKeyHex` | Decrypted narrative findings, clinical impressions, vital signs, quantitative values |
+| **`queue`** | Firestore & central `localStorage` | `id`, `tokenNumber`, `patientPublicId`, `department`, `priorityFlag`, `alertMode`, `status`, `createdAt`, `isPriorityServedSlot`, `attendantCoToken`, `calledAt`, `completedAt` | None | Attendant phone pairing link |
+| **`channels`** | Firestore (ephemeral) | `sessionId`, `doctorEphPubJwk`, `createdAt`, `expiresAt`, `status`, `patientEphPubJwk`, `updatedAt` | `ciphertextHex`, `ivHex` (AES-GCM card export) | Doctor ephemeral ECDH private key, Patient ephemeral ECDH private key |
+| **`audit_log`** | `localStorage` only (tamper-evident ledger) | `index`, `timestamp`, `action`, `patientPublicId`, `testCode`, `testName`, `reason`, `doctorName`, `hospitalId`, `priorReceiptId`, `prevHash`, `entryHash` | None (SHA-256 hash-chained local ledger) | Not synced to central database |
+| **`prescriptions`** | `localStorage` only (demo store) | `id`, `patientId`, `doctorName`, `hospitalId`, `hospitalName`, `issuedAt`, `dispensed`, `dispensedAt`, `pharmacistName`, `items` (`id`, `drugName`, `dosage`, `purpose`, `timing`, `durationDays`, `stockAvailable`, `substituteNote`) | None | Not synced to central database |
+
+> [!IMPORTANT]
+> **Summary of Central Visibility Disclosures**:
+> - Patient **Name**, **Age**, and **Accessibility Profile** are stored in **plaintext** in the `patients` collection.
+> - Diagnostic **Test Names** and **Test Codes** are visible in **plaintext** in `receipts`, `records`, and diagnostic order `queue` items.
+> - **Zero Clinical Leak** applies strictly to medical narrative observations, diagnostic impressions, doctor consultation notes, and raw lab numbers, which are encrypted under patient-held AES-256 keys.
+
 ---
 
 ## 4. Key Derivation Function (PBKDF2-SHA256) Calibration

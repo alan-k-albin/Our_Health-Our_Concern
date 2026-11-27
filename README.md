@@ -54,10 +54,11 @@ Patient Card (localStorage / QR export / Phone)
   └── card secret (256-bit random, never leaves device)
   └── PIN-wrapped ECDH private key (PBKDF2-SHA256 derived wrap key)
 
-Firestore / localStorage
-  └── encrypted_records  — AES-GCM ciphertext only (zero clinical plaintext)
-  └── receipts           — signed receipt metadata (test code, date, hash, issuer)
-  └── queue              — pseudonymous tokens (zero names/diagnoses)
+Firestore / localStorage (Central Storage)
+  └── patients           — demographics & accessibility flags in plaintext; recovery envelope
+  └── encrypted_records  — AES-GCM ciphertext (medical findings/impressions encrypted); test names in metadata
+  └── receipts           — signed receipt metadata in plaintext (test code, test name, date, hash, issuer)
+  └── queue              — tokens & departments (pseudonymous ID, priority flag, alert mode)
   └── channels           — ephemeral ECDH handshake docs (deleted after session)
 
 Client bundle
@@ -69,11 +70,12 @@ Vercel serverless (/api/brief)
   └── Gemini AI proxy — GEMINI_API_KEY server-side only, never client-exposed
 ```
 
-> See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full threat model, KDF parameters, sequence diagrams, and queue privacy analysis.
+> See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full threat model, complete field-by-field plaintext visibility matrix, KDF parameters, sequence diagrams, and queue privacy analysis.
 
 ### Key Privacy & Safety Guarantees
-- Decrypted data lives **only in transient memory** for the 10-minute active session; cleared on re-lock, unmount, or route navigation.
-- Zero plaintext diagnoses, findings, or impressions stored in Firestore or localStorage.
+- Decrypted narrative data lives **only in transient memory** for the 10-minute active session; cleared on re-lock, unmount, or route navigation.
+- Zero plaintext medical findings, impressions, vitals, or clinical narrative stored in Firestore or localStorage.
+- Patient name, age, and accessibility profile are stored in plaintext in `patients`; diagnostic test names are visible in `receipts` and `encrypted_records` metadata.
 - PIN is never stored; card secret never leaves the card device.
 - Software cards are exposed to offline brute-force if stolen — production requires a hardware Secure Element (see Architecture doc).
 - AI never makes clinical decisions: always labeled *"Clinician decides. AI output not clinically validated."*

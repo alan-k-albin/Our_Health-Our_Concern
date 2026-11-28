@@ -65,7 +65,7 @@ export const DRUG_CATALOGUE: Record<string, DrugCatalogueEntry> = {
     genericName: 'Amlodipine Besylate',
     brandExamples: ['Amlong', 'Norvasc'],
     purpose: {
-      en: 'Relaxes cardiac muscles to prevent chest pain and lower elevated blood pressure.',
+      en: 'Relaxes blood vessels to relieve chest pain and lower elevated blood pressure.',
       hi: 'उच्च रक्तचाप को नियंत्रित करता है और सीने में दर्द से बचाव करता है (needs native review)',
       ml: 'രക്തസമ്മർദ്ദം നിയന്ത്രിക്കുകയും നെഞ്ചുവേദന തടയുകയും ചെയ്യുന്നു (needs native review)',
     },

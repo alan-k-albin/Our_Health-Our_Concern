@@ -110,8 +110,8 @@ export const DoctorConsole: React.FC = () => {
   const [showPriorFindingsInline, setShowPriorFindingsInline] = useState<boolean>(false);
   const [overrideReason, setOverrideReason] = useState<string>('');
   const [orderSuccessMsg, setOrderSuccessMsg] = useState<string | null>(null);
-  const [duplicatesAvertedCount, setDuplicatesAvertedCount] = useState<number>(() => {
-    const saved = localStorage.getItem('carereceipt_averted_duplicates_count');
+  const [priorResultsUsedCount, setPriorResultsUsedCount] = useState<number>(() => {
+    const saved = localStorage.getItem('carereceipt_prior_results_used_count') || localStorage.getItem('carereceipt_averted_duplicates_count');
     return saved ? parseInt(saved, 10) : 1; // Seeded with 1 for Ananya Sen
   });
 
@@ -695,7 +695,6 @@ export const DoctorConsole: React.FC = () => {
           testCode,
           recencyDays: rule.recencyDays,
           isDuplicate: true,
-          avertedCost: rule.estCostInr,
         });
         return;
       }
@@ -715,12 +714,12 @@ export const DoctorConsole: React.FC = () => {
   const handleUsePriorResult = () => {
     if (!duplicateWarning) return;
     const testName = duplicateWarning.receipt.testName;
-    const newCount = duplicatesAvertedCount + 1;
-    setDuplicatesAvertedCount(newCount);
-    localStorage.setItem('carereceipt_averted_duplicates_count', newCount.toString());
+    const newCount = priorResultsUsedCount + 1;
+    setPriorResultsUsedCount(newCount);
     localStorage.setItem('carereceipt_prior_results_used_count', newCount.toString());
+    localStorage.setItem('carereceipt_averted_duplicates_count', newCount.toString());
 
-    setOrderSuccessMsg(`Prior result selected for ${testName}. Redundant test order avoided.`);
+    setOrderSuccessMsg(`Prior result selected for ${testName}. Repeat test order avoided.`);
     setSelectedTestToOrder('');
     setDuplicateWarning(null);
     setNoReceiptFoundNotice(false);
@@ -1423,13 +1422,20 @@ export const DoctorConsole: React.FC = () => {
                 </button>
               </div>
 
-              {aiBrief && (
+              {isBriefLoading && (
+                <div className="p-8 rounded-2xl bg-purple-50/70 border border-purple-200 flex items-center justify-center gap-3 text-purple-900 text-sm font-semibold">
+                  <Sparkles className="w-5 h-5 text-purple-600 animate-spin" />
+                  <span>Generating brief...</span>
+                </div>
+              )}
+
+              {!isBriefLoading && aiBrief && (
                 <div className="p-5 rounded-2xl bg-purple-50/70 border border-purple-200 space-y-4">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-purple-200 text-purple-900">
                       {briefSource === 'gemini' 
-                        ? 'AI Decision Support (Gemini)' 
-                        : 'Rule-based Clinical Summary'}
+                        ? 'AI-ASSISTED SUMMARY (from deterministic findings)' 
+                        : 'RULE-BASED CLINICAL SUMMARY'}
                     </span>
                   </div>
 

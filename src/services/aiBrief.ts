@@ -3,7 +3,7 @@ import { DUPLICATE_RULES } from '../config/duplicateRules';
 import { analyzeAllBiomarkerTrends } from './trendEngine';
 import { liveTraceService } from './liveTrace';
 
-const CLIENT_TIMEOUT_MS = 7000; // 7 seconds client-side timeout
+const CLIENT_TIMEOUT_MS = 20000; // 20 seconds client-side timeout
 
 /**
  * Notice required across UI and brief generation
@@ -62,14 +62,18 @@ export function prepareMinimizedClinicalContext(
     }
   }
 
-  lines.push('', 'Decrypted Clinical Findings (In-Memory Session Only):');
+  lines.push('', 'Deterministic Clinical Findings (Structured Impressions & Values, zero raw notes):');
   if (decryptedRecords.length === 0) {
     lines.push('- No decrypted clinical findings in active session');
   } else {
     for (const d of decryptedRecords) {
       const daysAgo = Math.max(0, Math.round((now - new Date(d.reportedAt).getTime()) / (1000 * 60 * 60 * 24)));
+      const valueEntries = d.values
+        ? Object.entries(d.values).map(([k, v]) => `${k} ${v}`).join(', ')
+        : '';
+      const metricsSummary = valueEntries ? ` Metrics: ${valueEntries}.` : '';
       lines.push(
-        `- [Clinical Record, ~${daysAgo}d ago] Test: ${d.testName} (${d.testCode}). Findings: ${d.findings}. Impression: ${d.impression}`
+        `- [Clinical Record, ~${daysAgo}d ago] Test: ${d.testName} (${d.testCode}).${metricsSummary} Impression: ${d.impression}`
       );
     }
   }

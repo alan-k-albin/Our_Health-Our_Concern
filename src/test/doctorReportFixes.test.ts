@@ -21,11 +21,13 @@ describe('Doctor Report Fixes (Part B)', () => {
         expect((dup as any).costInr).toBeUndefined();
       }
 
-      // Zero ₹ symbol, "averted", or "blocked" words in the AI phrased summary
+      // Zero ₹ symbol, "averted", "blocked", "prevent", or "unnecessary" in the summary
       expect(findings.aiPhrasedSummary).not.toContain('₹');
       expect(findings.aiPhrasedSummary.toLowerCase()).not.toContain('averted');
       expect(findings.aiPhrasedSummary.toLowerCase()).not.toContain('blocked');
-      expect(findings.aiPhrasedSummary).toContain('preventing redundant repeat testing');
+      expect(findings.aiPhrasedSummary.toLowerCase()).not.toContain('prevent');
+      expect(findings.aiPhrasedSummary.toLowerCase()).not.toContain('unnecessary');
+      expect(findings.aiPhrasedSummary).toContain('prior results are available for the Brain MRI (24d ago) and Chest CT (18d ago)');
     });
 
     it('ensures duplicate rules clinical notes and test options can be displayed without prices', () => {
@@ -135,7 +137,7 @@ describe('Doctor Report Fixes (Part B)', () => {
       expect(summary.ml.whenToReturn).toContain('4 ആഴ്ചയ്ക്ക് ശേഷം തുടർപരിശോധനയ്ക്കായി വരിക');
     });
 
-    it('generates appropriate general consultation phrasing when no chronic conditions exist', () => {
+    it('shows neutral line in all three languages for empty records case and never states "no urgent problems" by default', () => {
       const healthyPatient: Patient = {
         ...mockPatient,
         id: 'P-1005',
@@ -145,9 +147,33 @@ describe('Doctor Report Fixes (Part B)', () => {
 
       const summary = generateDeterministicPatientSummary(healthyPatient, [], []);
 
-      expect(summary.en.whatWasFound).toContain('General clinical consultation completed');
-      expect(summary.hi.whatWasFound).toContain('सामान्य स्वास्थ्य जांच पूरी हुई');
-      expect(summary.ml.whatWasFound).toContain('പൊതുവായ ആരോഗ്യ പരിശോധന പൂർത്തിയായി');
+      expect(summary.en.whatWasFound).toBe('Your doctor will explain your results and next steps.');
+      expect(summary.hi.whatWasFound).toBe('आपके डॉक्टर आपके परिणाम और अगले कदम समझाएंगे।');
+      expect(summary.ml.whatWasFound).toBe('നിങ്ങളുടെ പരിശോധനാ ഫലങ്ങളും തുടർനടപടികളും ഡോക്ടർ വിശദീകരിക്കും.');
+
+      // Must never claim "no urgent problems" unless doctor explicitly approved
+      expect(summary.en.whatWasFound.toLowerCase()).not.toContain('no urgent problems');
+      expect(summary.en.whatWasFound.toLowerCase()).not.toContain('no acute emergencies');
+      expect(summary.hi.whatWasFound).not.toContain('कोई गंभीर समस्या नहीं');
+      expect(summary.ml.whatWasFound).not.toContain('അടിയന്തിര പ്രശ്നങ്ങളൊന്നും');
+
+      // When records or findings exist, verify that doctor approval appends the confirmation
+      const sampleRec = {
+        recordId: 'REC-TEST-01',
+        patientName: 'Arjun Das',
+        testCode: 'LAB-CBC',
+        testName: 'Complete Blood Count',
+        findings: 'Normal Hb',
+        impression: 'Normal',
+        prescribingDoctor: 'Dr. Test',
+        reportedAt: new Date().toISOString(),
+      };
+      const approvedSummary = generateDeterministicPatientSummary(healthyPatient, [sampleRec], [], 'Dr. Test', {
+        noUrgentProblemsApproved: true,
+      });
+      expect(approvedSummary.en.whatWasFound).toContain('Doctor confirmed no urgent problems identified.');
+      expect(approvedSummary.hi.whatWasFound).toContain('डॉक्टर द्वारा पुष्टि की गई कि कोई गंभीर समस्या नहीं पाई गई।');
+      expect(approvedSummary.ml.whatWasFound).toContain('അടിയന്തിര പ്രശ്നങ്ങളൊന്നും കണ്ടെത്തിയിട്ടില്ലെന്ന് ഡോക്ടർ സ്ഥിരീകരിച്ചു.');
     });
 
     it('supports doctor approval and retrieval from local store', () => {

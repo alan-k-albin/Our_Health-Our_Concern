@@ -235,7 +235,7 @@ export const FloorMap: React.FC = () => {
             <div className="p-4 rounded-xl bg-red-50 border-2 border-red-300 text-red-900 flex items-center gap-3 animate-in fade-in">
               <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
               <div>
-                <strong className="block text-sm font-bold">Route Blocked Under Current Constraints</strong>
+                <strong className="block text-sm font-bold">No Accessible Route Under Current Constraints</strong>
                 <span className="text-xs">{route.fallbackNotice}</span>
               </div>
             </div>

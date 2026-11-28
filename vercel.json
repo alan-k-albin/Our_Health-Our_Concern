@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/brief.ts": {
+      "maxDuration": 30
+    }
+  },
   "rewrites": [
     {
       "source": "/((?!api/).*)",

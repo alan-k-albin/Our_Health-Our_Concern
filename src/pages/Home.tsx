@@ -445,7 +445,7 @@ export const Home: React.FC = () => {
                   By 2036, India's population aged 60+ will reach approximately <strong>22.7 crore</strong> (~15% of the total populace). Over 65% suffer from multiple chronic comorbidities (diabetes, hypertension, osteoarthritis) requiring recurring diagnostics across dispersed healthcare facilities.
                 </p>
                 <p className="text-slate-500">
-                  Patients routinely carry physical paper reports or forget prior dates, leading to unnecessary repeat MRI, CT, and blood tests that waste out-of-pocket savings and strain clinical capacity.
+                  Patients routinely carry physical paper reports or forget prior dates, leading to repeat MRI, CT, and blood tests across dispersed facilities that strain clinical capacity.
                 </p>
               </div>
 

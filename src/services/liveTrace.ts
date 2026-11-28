@@ -52,7 +52,7 @@ class LiveTraceService {
         break;
       case 'DUPLICATE_CHECK':
         summary = rawPayload.isDuplicate
-          ? `Duplicate check: Averted repeat test (${rawPayload.testCode ?? 'Test'}) within ${rawPayload.recencyDays ?? 0}d window`
+          ? `Duplicate check: Prior result available for ${rawPayload.testCode ?? 'Test'} within ${rawPayload.recencyDays ?? 0}d window`
           : `Duplicate check: No recent verified receipt found for ${rawPayload.testCode ?? 'Test'}`;
         break;
       case 'SESSION_DECRYPTED':

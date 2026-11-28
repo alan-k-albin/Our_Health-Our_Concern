@@ -179,8 +179,8 @@ export function evaluateDeterministicFindings(tests: SampleTestRecord[]): Determ
     });
   }
 
-  // Deterministically structured AI text phrased directly from the computed values
-  const aiPhrasedSummary = `Consolidated Longitudinal Analysis: Patient exhibits deterministic evidence of progressive renal functional deterioration over 12 months, characterized by serum creatinine elevation from ${firstCreat} to ${lastCreat} mg/dL (+${creatPct}%) and eGFR decline from ${firstEgfr} to ${lastEgfr} mL/min (consistent with Stage 3b CKD transition), alongside rising HbA1c (${firstHba1c}% → ${lastHba1c}%). Concurrently, cross-hospital duplicate detection flagged 2 recent diagnostic scans with prior results available within their clinical validity windows (Brain MRI ${mri?.daysAgo || 24}d ago, Chest CT ${ct?.daysAgo || 18}d ago), preventing redundant repeat testing and unnecessary radiation exposure. Recommended clinical focus: Renal protective dosing adjustments and glycemic optimization without repeating recent neuro- or thoracic imaging.`;
+  // Deterministically structured summary text phrased directly from the computed values
+  const aiPhrasedSummary = `Consolidated Longitudinal Analysis: Patient exhibits deterministic evidence of progressive renal functional deterioration over 12 months, characterized by serum creatinine elevation from ${firstCreat} to ${lastCreat} mg/dL (+${creatPct}%) and eGFR decline from ${firstEgfr} to ${lastEgfr} mL/min (consistent with Stage 3b CKD transition), alongside rising HbA1c (${firstHba1c}% → ${lastHba1c}%). Concurrently, cross-hospital duplicate detection flagged 2 recent diagnostic scans with prior results available within their clinical validity windows (Brain MRI 24d ago, Chest CT 18d ago); prior results are available for the Brain MRI (24d ago) and Chest CT (18d ago). Recommended clinical focus: Renal protective dosing adjustments and glycemic optimization without repeating recent neuro- or thoracic imaging.`;
 
   return {
     creatinine: {
@@ -644,7 +644,7 @@ export const SampleComplexReportCard: React.FC = () => {
             <div className="flex items-center gap-2 text-purple-900">
               <Sparkles className="w-4 h-4 text-purple-600" />
               <h4 className="font-bold text-xs uppercase tracking-wider">
-                Consolidated Clinical Summary (AI-Phrased from Deterministic Findings)
+                Rule-based summary (example)
               </h4>
             </div>
             <p className="text-xs text-slate-800 leading-relaxed font-sans">

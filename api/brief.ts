@@ -15,7 +15,7 @@ interface ValidatedBriefResponse {
 }
 
 const MAX_BODY_BYTES = 20480; // 20 KB limit
-const SERVER_TIMEOUT_MS = 8000; // 8 seconds server-side timeout
+const SERVER_TIMEOUT_MS = 18000; // 18 seconds server-side timeout
 
 function extractNumbersFromString(text: string): Set<number> {
   const matches = text.match(/\b\d+(?:\.\d+)?\b/g) || [];
@@ -91,28 +91,51 @@ CRITICAL CLINICAL & SECURITY RULES:
   "notice": "Clinician decides. Decision-support only, no diagnosis. AI output not clinically validated."
 }`;
 
-    const response = await fetch(url, {
+    const buildRequestBody = (includeThinking: boolean) => ({
+      systemInstruction: {
+        parts: [{ text: systemInstruction }],
+      },
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: textPayload }],
+        },
+      ],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        temperature: 0.1,
+        maxOutputTokens: 800,
+        ...(includeThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      },
+    });
+
+    let response = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemInstruction }],
-        },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: textPayload }],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.1,
-        },
-      }),
+      body: JSON.stringify(buildRequestBody(true)),
       signal: controller.signal,
     });
+
+    // If Gemini rejects thinkingConfig (HTTP 400), retry once without thinkingConfig
+    if (response.status === 400) {
+      try {
+        const retryRes = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(buildRequestBody(false)),
+          signal: controller.signal,
+        });
+        if (retryRes.ok || retryRes.status !== 400) {
+          response = retryRes;
+        }
+      } catch {
+        // Maintain original response if retry throws
+      }
+    }
 
     clearTimeout(timeoutId);
 

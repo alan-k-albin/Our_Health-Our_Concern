@@ -1,5 +1,5 @@
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, Unsubscribe } from 'firebase/firestore';
-import { db, isConnected } from './firebase';
+import { db, isConnected, stripUndefined } from './firebase';
 import { 
   hexToBytes, 
   bytesToHex, 
@@ -176,7 +176,7 @@ export async function createDoctorChannelSession(): Promise<{
   setLocalChannel(channel);
   if (isConnected && db) {
     try {
-      await setDoc(doc(db, 'channels', sessionId), channel);
+      await setDoc(doc(db, 'channels', sessionId), stripUndefined(channel));
     } catch (err) {
       console.warn('Could not write channel to Firestore, using local fallback:', err);
     }
@@ -317,13 +317,13 @@ export async function sendPatientChannelPayload(
   setLocalChannel(updatedChannel);
   if (isConnected && db) {
     try {
-      await updateDoc(doc(db, 'channels', sessionId), {
+      await updateDoc(doc(db, 'channels', sessionId), stripUndefined({
         patientEphPubJwk,
         ivHex,
         ciphertextHex,
         status: 'sent',
         updatedAt: updatedChannel.updatedAt,
-      });
+      }));
     } catch (err) {
       console.warn('Could not update channel in Firestore, updated locally:', err);
     }

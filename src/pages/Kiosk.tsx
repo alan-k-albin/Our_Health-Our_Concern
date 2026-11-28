@@ -351,7 +351,7 @@ export const Kiosk: React.FC = () => {
       alertMode: isHearingImpaired ? 'visual' : 'audio',
       status: 'waiting',
       createdAt: new Date().toISOString(),
-      attendantCoToken,
+      ...(attendantCoToken ? { attendantCoToken } : {}),
     };
 
     try {

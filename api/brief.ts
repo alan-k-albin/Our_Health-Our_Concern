@@ -118,20 +118,33 @@ CRITICAL CLINICAL & SECURITY RULES:
 
     if (!response.ok) {
       const status = response.status;
+      let errorMessage = response.statusText;
+      try {
+        const errJson: any = await response.json();
+        errorMessage = errJson?.error?.message || errJson?.message || JSON.stringify(errJson);
+      } catch {
+        try {
+          errorMessage = await response.text();
+        } catch {
+          // ignore fallback
+        }
+      }
+
+      console.error('[api/brief] Gemini error', status, errorMessage);
+
       let failureReason = 'http_error';
       if (status === 401 || status === 403) {
         failureReason = 'invalid_key';
-        console.error(`[api/brief] Gemini API authentication failed (HTTP ${status}): API key is invalid or unauthorized.`);
       } else if (status === 404) {
         failureReason = 'model_error';
-        console.error(`[api/brief] Gemini API model error (HTTP 404): Model "${model}" not found or unsupported.`);
       } else if (status === 429) {
         failureReason = 'quota_exceeded';
-        console.error('[api/brief] Gemini API rate limit or quota exceeded (HTTP 429).');
-      } else {
-        console.error(`[api/brief] Gemini API request failed with HTTP status ${status}.`);
       }
-      return res.status(502).json({ error: 'Clinical brief generation failed', reason: failureReason });
+      return res.status(502).json({
+        error: 'Clinical brief generation failed',
+        reason: failureReason,
+        upstream_status: status,
+      });
     }
 
     const data: any = await response.json();

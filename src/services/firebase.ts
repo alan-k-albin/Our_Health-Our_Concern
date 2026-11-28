@@ -37,12 +37,13 @@ if (hasValidConfig) {
   try {
     app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
     
-    // Enable modern offline persistence with multi-tab support
+    // Enable modern offline persistence with multi-tab support and ignore undefined properties
     try {
       db = initializeFirestore(app, {
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
+        ignoreUndefinedProperties: true,
       });
     } catch {
       db = getFirestore(app);
@@ -60,6 +61,36 @@ if (hasValidConfig) {
 } else {
   // Graceful local offline mode with seeded data
   isConnected = false;
+}
+
+/**
+ * Recursively removes undefined fields from an object, array, or nested structure.
+ * Firestore throws "Unsupported field value: undefined" if any field value is undefined
+ * unless ignored or omitted. This utility guarantees clean payloads for all Firestore writes.
+ */
+export function stripUndefined<T>(value: T): T {
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefined(item)) as unknown as T;
+  }
+
+  if (value instanceof Date || value instanceof RegExp) {
+    return value;
+  }
+
+  const result: Record<string, any> = {};
+  for (const [key, val] of Object.entries(value)) {
+    if (val !== undefined) {
+      result[key] = typeof val === 'object' && val !== null ? stripUndefined(val) : val;
+    }
+  }
+
+  return result as T;
 }
 
 export { app, db, auth, isConnected };

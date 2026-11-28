@@ -1,7 +1,7 @@
 import { Patient, TestReceipt, EncryptedRecord, QueueItem, CardDeviceStore, Prescription } from '../types';
 import { generateCryptographicSeed, DEMO_PINS } from '../crypto/seedGenerator';
 import { SEED_PRESCRIPTIONS } from '../config/seedPrescriptions';
-import { db, isConnected } from './firebase';
+import { db, isConnected, stripUndefined } from './firebase';
 import { 
   collection, 
   doc, 
@@ -98,16 +98,16 @@ class StorageService {
     if (!db) return;
     try {
       for (const p of seed.patients) {
-        setDoc(doc(db, 'patients', p.id), p, { merge: true }).catch(() => {});
+        setDoc(doc(db, 'patients', p.id), stripUndefined(p), { merge: true }).catch(() => {});
       }
       for (const r of seed.receipts) {
-        setDoc(doc(db, 'receipts', r.receiptId), r, { merge: true }).catch(() => {});
+        setDoc(doc(db, 'receipts', r.receiptId), stripUndefined(r), { merge: true }).catch(() => {});
       }
       for (const rec of seed.records) {
-        setDoc(doc(db, 'records', rec.recordId), rec, { merge: true }).catch(() => {});
+        setDoc(doc(db, 'records', rec.recordId), stripUndefined(rec), { merge: true }).catch(() => {});
       }
       for (const q of seed.queue) {
-        setDoc(doc(db, 'queue', q.id), q, { merge: true }).catch(() => {});
+        setDoc(doc(db, 'queue', q.id), stripUndefined(q), { merge: true }).catch(() => {});
       }
     } catch {
       // Ignore background sync errors in offline mode
@@ -143,13 +143,14 @@ class StorageService {
   }
 
   public addPatient(patient: Patient): void {
+    const sanitizedPatient = stripUndefined(patient);
     const patients = this.getPatients();
-    const updated = [...patients.filter((p) => p.id !== patient.id), patient];
+    const updated = [...patients.filter((p) => p.id !== sanitizedPatient.id), sanitizedPatient];
     localStorage.setItem(STORAGE_KEYS.PATIENTS, JSON.stringify(updated));
     this.broadcast(STORAGE_KEYS.PATIENTS, updated);
 
     if (isConnected && db) {
-      setDoc(doc(db, 'patients', patient.id), patient).catch((e) =>
+      setDoc(doc(db, 'patients', sanitizedPatient.id), sanitizedPatient).catch((e) =>
         console.warn('Firestore addPatient error:', e)
       );
     }
@@ -179,13 +180,14 @@ class StorageService {
   }
 
   public addReceipt(receipt: TestReceipt): void {
+    const sanitizedReceipt = stripUndefined(receipt);
     const receipts = this.getReceipts();
-    const updated = [receipt, ...receipts.filter((r) => r.receiptId !== receipt.receiptId)];
+    const updated = [sanitizedReceipt, ...receipts.filter((r) => r.receiptId !== sanitizedReceipt.receiptId)];
     localStorage.setItem(STORAGE_KEYS.RECEIPTS, JSON.stringify(updated));
     this.broadcast(STORAGE_KEYS.RECEIPTS, updated);
 
     if (isConnected && db) {
-      setDoc(doc(db, 'receipts', receipt.receiptId), receipt).catch((e) =>
+      setDoc(doc(db, 'receipts', sanitizedReceipt.receiptId), sanitizedReceipt).catch((e) =>
         console.warn('Firestore addReceipt error:', e)
       );
     }
@@ -202,13 +204,14 @@ class StorageService {
   }
 
   public addEncryptedRecord(record: EncryptedRecord): void {
+    const sanitizedRecord = stripUndefined(record);
     const records = this.getEncryptedRecords();
-    const updated = [record, ...records.filter((r) => r.recordId !== record.recordId)];
+    const updated = [sanitizedRecord, ...records.filter((r) => r.recordId !== sanitizedRecord.recordId)];
     localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(updated));
     this.broadcast(STORAGE_KEYS.RECORDS, updated);
 
     if (isConnected && db) {
-      setDoc(doc(db, 'records', record.recordId), record).catch((e) =>
+      setDoc(doc(db, 'records', sanitizedRecord.recordId), sanitizedRecord).catch((e) =>
         console.warn('Firestore addRecord error:', e)
       );
     }
@@ -225,13 +228,14 @@ class StorageService {
   }
 
   public enqueue(item: QueueItem): void {
+    const sanitizedItem = stripUndefined(item);
     const queue = this.getQueue();
-    const updated = [...queue, item];
+    const updated = [...queue, sanitizedItem];
     localStorage.setItem(STORAGE_KEYS.QUEUE, JSON.stringify(updated));
     this.broadcast(STORAGE_KEYS.QUEUE, updated);
 
     if (isConnected && db) {
-      setDoc(doc(db, 'queue', item.id), item).catch((e) =>
+      setDoc(doc(db, 'queue', sanitizedItem.id), sanitizedItem).catch((e) =>
         console.warn('Firestore enqueue error:', e)
       );
     }
@@ -244,7 +248,7 @@ class StorageService {
     this.broadcast(STORAGE_KEYS.QUEUE, updated);
 
     if (isConnected && db) {
-      setDoc(doc(db, 'queue', id), { status }, { merge: true }).catch((e) =>
+      setDoc(doc(db, 'queue', id), stripUndefined({ status }), { merge: true }).catch((e) =>
         console.warn('Firestore updateQueueStatus error:', e)
       );
     }
@@ -360,3 +364,4 @@ class StorageService {
 }
 
 export const storageService = new StorageService();
+export { stripUndefined };

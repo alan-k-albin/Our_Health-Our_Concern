@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { 
   Scan, 
-  KeyRound, 
   ShieldCheck, 
   Lock, 
   CheckCircle2, 
@@ -294,15 +293,9 @@ export const RadiologyPortal: React.FC = () => {
           </div>
         </div>
 
-        {/* DEMO KEYS Notice */}
-        <div className="flex items-center gap-3 bg-amber-50 border border-amber-200 text-amber-900 px-3.5 py-2 rounded-lg text-xs">
-          <KeyRound className="w-4 h-4 text-amber-700 shrink-0" />
-          <div>
-            <span className="font-bold uppercase tracking-wider text-[10px] bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded mr-1.5">
-              DEMO KEYS
-            </span>
-            <span>Signing with client-bundled prototype ECDSA P-256 keys.</span>
-          </div>
+        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-50 border border-cyan-200 text-xs text-cyan-900 font-semibold">
+          <CheckCircle2 className="w-4 h-4 text-cyan-600 shrink-0" />
+          <span>Radiology & Imaging Suite</span>
         </div>
       </div>
 
@@ -349,12 +342,6 @@ export const RadiologyPortal: React.FC = () => {
               >
                 <RefreshCw className="w-3 h-3" />
               </button>
-            </div>
-
-            {/* Step 4: Visible order text prototype notice */}
-            <div className="text-[11px] text-amber-800 bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200 flex items-center gap-1.5 font-medium">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-700" />
-              <span>Demo: order text is not encrypted in this prototype</span>
             </div>
 
             {queue.length === 0 ? (

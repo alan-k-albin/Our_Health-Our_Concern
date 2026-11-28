@@ -86,6 +86,64 @@ describe('Kiosk Accessibility Profile & Voice Guidance (Phase 4 - Items 10 & 12)
         ['alertMode', 'attendantCoToken', 'createdAt', 'department', 'id', 'patientPublicId', 'priorityFlag', 'status', 'tokenNumber'].sort()
       );
     });
+
+    it('Kiosk Privacy: should resolve patient by card code and greet by first name only with zero other patient data', () => {
+      const patients = storageService.getPatients();
+      const codeInput = 'p-1001'; // case-insensitive test
+
+      const matched = patients.find((p) => p.id.toUpperCase() === codeInput.trim().toUpperCase());
+      expect(matched).toBeDefined();
+      expect(matched?.id).toBe('P-1001');
+
+      // Greet by first name only
+      const firstName = matched!.name.trim().split(' ')[0];
+      expect(firstName).toBe('Kalyani');
+      expect(firstName).not.toContain('Amma');
+
+      // Invalid code lookup fails safely
+      const invalidLookup = patients.find((p) => p.id.toUpperCase() === 'P-NONEXISTENT');
+      expect(invalidLookup).toBeUndefined();
+    });
+
+    it('Bug Fix: "No, I am alone" button generates single patient token without companion token', () => {
+      // Simulate quick registration patient
+      const regId = 'P-REG-SOLO-99';
+      const singlePatientTokenNumber = 'OPD-042';
+
+      // withCompanion = false ("No, I am alone")
+      const withCompanion = false;
+      const attendantCoToken = withCompanion ? `${singlePatientTokenNumber}-A` : undefined;
+
+      expect(attendantCoToken).toBeUndefined();
+
+      const queueItem: QueueItem = {
+        id: `Q-SOLO-${Date.now()}`,
+        tokenNumber: singlePatientTokenNumber,
+        patientPublicId: regId,
+        department: 'OPD',
+        priorityFlag: false,
+        alertMode: 'audio',
+        status: 'waiting',
+        createdAt: new Date().toISOString(),
+        attendantCoToken,
+      };
+
+      storageService.enqueue(queueItem);
+
+      const retrieved = storageService.getQueue('OPD').find((q) => q.id === queueItem.id);
+      expect(retrieved).toBeDefined();
+      expect(retrieved?.tokenNumber).toBe(singlePatientTokenNumber);
+      expect(retrieved?.attendantCoToken).toBeUndefined();
+
+      // Language fallback: handles regional locale (e.g. en-US) without throwing TypeError
+      const testLang = 'en-US';
+      const langKey = (testLang.slice(0, 2) as 'en' | 'hi' | 'ml') || 'en';
+      const promptFn = KIOSK_VOICE_PROMPTS.tokenConfirmation[langKey] || KIOSK_VOICE_PROMPTS.tokenConfirmation.en;
+      expect(typeof promptFn).toBe('function');
+      const text = promptFn(singlePatientTokenNumber, 'Room 102');
+      expect(text).toContain(singlePatientTokenNumber);
+      expect(text).toContain('Room 102');
+    });
   });
 
   describe('Item 12: Kiosk Voice (Web Speech API & Fallback Captions)', () => {

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { storageService } from '../../services/storage';
 import { liveTraceService, TraceEvent } from '../../services/liveTrace';
+import { Patient } from '../../types';
 
 export const DemoDrawer: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -61,6 +62,12 @@ export const DemoDrawer: React.FC = () => {
       storageService.resetDemoData();
       window.location.reload();
     }
+  };
+
+  const handleSelectDemoPatient = (p: Patient) => {
+    window.dispatchEvent(new CustomEvent('carereceipt_persona_selected', { detail: p }));
+    navigate('/kiosk');
+    setIsOpen(false);
   };
 
   const roles = [
@@ -255,6 +262,46 @@ export const DemoDrawer: React.FC = () => {
               </button>
             );
           })}
+        </div>
+
+        {/* Demo Patient Personas (Moved from Kiosk Screen for Privacy) */}
+        <div className="p-3 border-t border-slate-200 bg-slate-50 space-y-2">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
+            <span>Demo Personas (Testing Shortcuts)</span>
+            <span className="text-[9px] font-mono bg-amber-100 text-amber-900 px-1.5 py-0.2 rounded font-semibold">
+              Kiosk Shortcuts
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500 leading-tight">
+            Select a synthetic profile for automated kiosk check-in:
+          </p>
+          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+            {storageService.getPatients().map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => handleSelectDemoPatient(p)}
+                className="w-full text-left p-2 rounded-xl bg-white border border-slate-200 hover:border-sky-400 hover:bg-sky-50 transition flex items-center justify-between shadow-2xs"
+              >
+                <div className="space-y-0.5">
+                  <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <span>{p.name}</span>
+                    <span className="text-[10px] font-mono text-slate-400 font-normal">({p.id})</span>
+                  </div>
+                  <div className="text-[10px] text-slate-500 flex items-center gap-1.5">
+                    <span>{p.age}y</span>
+                    <span>•</span>
+                    <span>{p.accessibility.mobility === 'wheelchair' ? '♿ Wheelchair' : 'Standard'}</span>
+                    <span>•</span>
+                    <span>{p.accessibility.hearing === 'deaf' ? '👁 Deaf' : 'Audio'}</span>
+                  </div>
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-sky-100 text-sky-800">
+                  Select
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Drawer Footer Actions */}

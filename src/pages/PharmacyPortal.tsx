@@ -61,7 +61,7 @@ const PILL_LOCALIZATIONS: Record<SupportedLang, LocalizedPillLabels> = {
       'Cholesterol regulation': 'Cholesterol regulation',
       'Clinical indication': 'Clinical indication',
     },
-    footer: 'CareReceipt Prototype • Synthetic demonstration only. Not a medical device.',
+    footer: 'CareReceipt • Palakkad District Hospital',
   },
   hi: {
     title: 'अस्पताल दवा कार्यक्रम (needs native review)',

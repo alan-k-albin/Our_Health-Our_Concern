@@ -7,8 +7,7 @@ import {
   Accessibility, 
   AlertTriangle, 
   CheckCircle2, 
-  ArrowUpDown,
-  Info
+  ArrowUpDown
 } from 'lucide-react';
 import { 
   navigationService, 
@@ -204,16 +203,6 @@ export const FloorMap: React.FC = () => {
             </button>
           </div>
         </div>
-
-        {/* Metric Disclaimer Banner (C1 & Step 5 single floor context) */}
-        <div className="mt-4 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-xs text-slate-600">
-          <div className="flex items-center gap-2">
-            <Info className="w-4 h-4 text-sky-600 shrink-0" />
-            <span>
-              <strong>Single Ground Floor Plan:</strong> The platform lift spans the split-level transit ramp between the lower waiting hall and elevated north consultation corridor. Distances and widths are <strong>placeholder / synthetic assumptions, facilities team to validate</strong>.
-            </span>
-          </div>
-        </div>
       </div>
 
       {/* Main Grid: SVG Map + Directions Panel */}
@@ -345,25 +334,25 @@ export const FloorMap: React.FC = () => {
                 const isDisabledLift = liftOutOfService && node.id === 'lift';
 
                 return (
-                  <g key={node.id} className="cursor-pointer" onClick={() => setDestNodeId(node.id)}>
-                    {/* Outer pulse ring for start/destination */}
+                  <g key={node.id} className="cursor-pointer group" onClick={() => setDestNodeId(node.id)}>
+                    {/* Outer pulse ring for start/destination (pointer-events-none to prevent hit-testing jitter) */}
                     {(isStart || isDest) && (
                       <circle
                         cx={node.x}
                         cy={node.y}
-                        r={isDest ? 24 : 20}
+                        r={22}
                         fill="none"
                         stroke={isDest ? '#10b981' : '#0284c7'}
                         strokeWidth="2"
-                        className="animate-ping opacity-75"
+                        className="animate-ping opacity-75 pointer-events-none"
                       />
                     )}
 
-                    {/* Node circle */}
+                    {/* Node circle: Fixed position & radius; stroke and opacity change on hover without scale transforms */}
                     <circle
                       cx={node.x}
                       cy={node.y}
-                      r={isStart || isDest ? 18 : 14}
+                      r={16}
                       fill={
                         isDisabledLift
                           ? '#94a3b8'
@@ -387,7 +376,7 @@ export const FloorMap: React.FC = () => {
                           : '#94a3b8'
                       }
                       strokeWidth={isStart || isDest || isInPath ? 3 : 2}
-                      className="transition-all hover:scale-110"
+                      className="transition-colors duration-150 group-hover:opacity-85"
                     />
 
                     {/* Node Label */}

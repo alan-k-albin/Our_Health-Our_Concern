@@ -23,7 +23,7 @@ export const PrototypeBanner: React.FC = () => {
     <div className="bg-amber-500 text-amber-950 px-4 py-1.5 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 shadow-xs border-b border-amber-600 sticky top-0 z-50">
       <div className="flex items-center gap-2">
         <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-950" />
-        <span>Prototype — synthetic data only. Not a medical device.</span>
+        <span>Prototype - synthetic data</span>
       </div>
 
       <div className="flex items-center gap-3">

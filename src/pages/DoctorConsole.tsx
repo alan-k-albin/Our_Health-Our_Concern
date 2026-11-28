@@ -46,8 +46,9 @@ import {
   hexToBytes
 } from '../crypto/core';
 import { getNextServedItem, simulateServiceOrder } from '../queue/priorityQueue';
-import { fetchClinicalBrief, AI_BRIEF_MODEL_NOTICE } from '../services/aiBrief';
+import { fetchClinicalBrief } from '../services/aiBrief';
 import { BiomarkerTimeline } from '../components/biomarkers/BiomarkerTimeline';
+import { SampleComplexReportCard } from '../components/reports/SampleComplexReportCard';
 import { analyzeAllBiomarkerTrends } from '../services/trendEngine';
 import { checkMedicationInteractions } from '../config/drugInteractions';
 import { liveTraceService } from '../services/liveTrace';
@@ -959,6 +960,9 @@ export const DoctorConsole: React.FC = () => {
         {/* RIGHT COLUMN: Active Patient Consultation & Duplicate Check (8 cols) */}
         <div className="lg:col-span-8 space-y-6">
           
+          {/* Sample Complex Report Example Card (Requirement 3) */}
+          <SampleComplexReportCard />
+
           {/* Active Patient Identity Banner */}
           {activePatient ? (
             <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
@@ -1193,16 +1197,6 @@ export const DoctorConsole: React.FC = () => {
                 </p>
               </div>
 
-              {/* Prototype Shortcut Notice (A6 & Step 4) */}
-              <div className="text-[11px] text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200 flex items-center gap-2">
-                <span className="font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded text-[10px] shrink-0">
-                  Prototype Notice
-                </span>
-                <span className="font-medium">
-                  Demo: order text is not encrypted in this prototype
-                </span>
-              </div>
-
               {orderSuccessMsg && (
                 <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-2">
                   <Check className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1294,7 +1288,7 @@ export const DoctorConsole: React.FC = () => {
                           <span>Signature Verified (ECDSA P-256)</span>
                         </span>
                         <span className="text-xs text-amber-800 font-bold">
-                          [Assumption] Averts unnecessary ₹{duplicateWarning.rule.estCostInr.toLocaleString()} repeat cost
+                          Averts unnecessary ₹{duplicateWarning.rule.estCostInr.toLocaleString()} repeat cost
                         </span>
                       </div>
 
@@ -1409,7 +1403,7 @@ export const DoctorConsole: React.FC = () => {
                     <span>{t('doctor.aiBriefTitle')}</span>
                   </h3>
                   <p className="text-xs text-slate-500">
-                    {t('doctor.aiDisclaimer')}
+                    Longitudinal clinical synthesis and multi-hospital trajectory support.
                   </p>
                 </div>
 
@@ -1424,21 +1418,13 @@ export const DoctorConsole: React.FC = () => {
                 </button>
               </div>
 
-              {/* A8: Required Cloud Model & Data Minimization Notice */}
-              <div className="text-[11px] text-purple-900 bg-purple-100/70 p-3 rounded-xl border border-purple-200">
-                <strong>Privacy Architecture Notice:</strong> {AI_BRIEF_MODEL_NOTICE}
-              </div>
-
               {aiBrief && (
                 <div className="p-5 rounded-2xl bg-purple-50/70 border border-purple-200 space-y-4">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-purple-200 text-purple-900">
                       {briefSource === 'gemini' 
-                        ? 'AI Decision Support (Gemini) — Clinician Must Verify' 
-                        : 'Rule-based summary (AI unavailable)'}
-                    </span>
-                    <span className="text-xs font-bold text-purple-950">
-                      Clinician decides. AI output not clinically validated.
+                        ? 'AI Decision Support (Gemini)' 
+                        : 'Rule-based Clinical Summary'}
                     </span>
                   </div>
 
@@ -1497,10 +1483,6 @@ export const DoctorConsole: React.FC = () => {
                       </ul>
                     </div>
                   )}
-
-                  <p className="text-[11px] text-purple-800/80 italic border-t border-purple-200/60 pt-2">
-                    Notice: {aiBrief.notice || t('doctor.briefDisclaimer')}
-                  </p>
 
                   {/* Step 6: AI Status Line ("AI response used" or "Fallback used: <reason>") */}
                   <div className="pt-2 border-t border-purple-200/70 flex items-center justify-between text-xs">

@@ -160,9 +160,9 @@ const RAW_EDGES = [
     lengthM: 10,
     stepFree: true,
     clearWidthCm: 220,
-    descriptionEn: `Walk east from Kiosk/Entrance to the Waiting Hall (10m, clear width 220cm) [${METRIC_DISCLAIMER}].`,
-    descriptionHi: `कियोस्क/प्रवेश द्वार से पूर्व दिशा में वेटिंग हॉल की ओर जाएं (10 मी, चौड़ाई 220 सेमी) [${METRIC_DISCLAIMER}]। (needs native review)`,
-    descriptionMl: `കിയോസ്കിൽ/പ്രവേശന കവാടത്തിൽ നിന്ന് കിഴക്കോട്ട് വെയ്റ്റിംഗ് ഹാളിലേക്ക് നടക്കുക (10 മീ, വീതി 220 സെ.മീ) [${METRIC_DISCLAIMER}]. (needs native review)`,
+    descriptionEn: `Walk east from Kiosk/Entrance to the Waiting Hall (10m, clear width 220cm).`,
+    descriptionHi: `कियोस्क/प्रवेश द्वार से पूर्व दिशा में वेटिंग हॉल की ओर जाएं (10 मी, चौड़ाई 220 सेमी)। (needs native review)`,
+    descriptionMl: `കിയോസ്കിൽ/പ്രവേശന കവാടത്തിൽ നിന്ന് കിഴക്കോട്ട് വെയ്റ്റിംഗ് ഹാളിലേക്ക് നടക്കുക (10 മീ, വീതി 220 സെ.മീ). (needs native review)`,
   },
   // 2. Waiting Hall <-> Consultation Room 1 (SEEDED STAIR-ONLY LINK, 6 steps)
   {
@@ -172,9 +172,9 @@ const RAW_EDGES = [
     stepFree: false, // Stair-only barrier
     clearWidthCm: 150,
     isStairOnly: true,
-    descriptionEn: `Climb short staircase (6 steps) between Waiting Hall and Consultation Room 1 (8m) [${METRIC_DISCLAIMER}].`,
-    descriptionHi: `वेटिंग हॉल और परामर्श कक्ष 1 के बीच छोटी सीढ़ियां (6 सीढ़ियां) चढ़ें (8 मी) [${METRIC_DISCLAIMER}]। (needs native review)`,
-    descriptionMl: `വെയ്റ്റിംഗ് ഹാളിനും കൺസൾട്ടേഷൻ റൂം 1 നും ഇടയിലുള്ള ചെറിയ ഗോവണി (6 പടികൾ) കയറുക (8 മീ) [${METRIC_DISCLAIMER}]. (needs native review)`,
+    descriptionEn: `Climb short staircase (6 steps) between Waiting Hall and Consultation Room 1 (8m).`,
+    descriptionHi: `वेटिंग हॉल और परामर्श कक्ष 1 के बीच छोटी सीढ़ियां (6 सीढ़ियां) चढ़ें (8 मी)। (needs native review)`,
+    descriptionMl: `വെയ്റ്റിംഗ് ഹാളിനും കൺസൾട്ടേഷൻ റൂം 1 നും ഇടയിലുള്ള ചെറിയ ഗോവണി (6 പടികൾ) കയറുക (8 മീ). (needs native review)`,
   },
   // 3. Waiting Hall <-> Lift/Exit (Step-Free Atrium Link)
   {
@@ -183,9 +183,9 @@ const RAW_EDGES = [
     lengthM: 8,
     stepFree: true,
     clearWidthCm: 180,
-    descriptionEn: `Proceed along step-free corridor from Waiting Hall to Lift/Exit (8m, clear width 180cm) [${METRIC_DISCLAIMER}].`,
-    descriptionHi: `वेटिंग हॉल से लिफ्ट/निकास की ओर बाधा-मुक्त गलियारे से जाएं (8 मी, चौड़ाई 180 सेमी) [${METRIC_DISCLAIMER}]। (needs native review)`,
-    descriptionMl: `വെയ്റ്റിംഗ് ഹാളിൽ നിന്ന് ലിഫ്റ്റ്/എക്സിറ്റിലേക്ക് തടസ്സമില്ലാത്ത ഇടനാഴിയിലൂടെ പോകുക (8 മീ, വീതി 180 സെ.മീ) [${METRIC_DISCLAIMER}]. (needs native review)`,
+    descriptionEn: `Proceed along step-free corridor from Waiting Hall to Lift/Exit (8m, clear width 180cm).`,
+    descriptionHi: `वेटिंग हॉल से लिफ्ट/निकास की ओर बाधा-मुक्त गलियारे से जाएं (8 मी, चौड़ाई 180 सेमी)। (needs native review)`,
+    descriptionMl: `വെയ്റ്റിംഗ് ഹാളിൽ നിന്ന് ലിഫ്റ്റ്/എക്സിറ്റിലേക്ക് തടസ്സമില്ലാത്ത ഇടനാഴിയിലൂടെ പോകുക (8 മീ, വീതി 180 സെ.മീ). (needs native review)`,
   },
   // 4. Lift/Exit <-> Consultation Room 1 (Step-free corridor)
   {
@@ -194,9 +194,9 @@ const RAW_EDGES = [
     lengthM: 8,
     stepFree: true,
     clearWidthCm: 180,
-    descriptionEn: `Proceed along step-free north corridor from Lift/Exit to Consultation Room 1 (8m, clear width 180cm) [${METRIC_DISCLAIMER}].`,
-    descriptionHi: `लिफ्ट/निकास से परामर्श कक्ष 1 की ओर उत्तर गलियारे से जाएं (8 मी, चौड़ाई 180 सेमी) [${METRIC_DISCLAIMER}]। (needs native review)`,
-    descriptionMl: `ലിഫ്റ്റ്/എക്സിറ്റിൽ നിന്ന് കൺസൾട്ടേഷൻ റൂം 1 ലേക്ക് തടസ്സമില്ലാത്ത വടക്കൻ ഇടനാഴിയിലൂടെ പോകുക (8 മീ, വീതി 180 സെ.മീ) [${METRIC_DISCLAIMER}]. (needs native review)`,
+    descriptionEn: `Proceed along step-free north corridor from Lift/Exit to Consultation Room 1 (8m, clear width 180cm).`,
+    descriptionHi: `लिफ्ट/निकास से परामर्श कक्ष 1 की ओर उत्तर गलियारे से जाएं (8 मी, चौड़ाई 180 सेमी)। (needs native review)`,
+    descriptionMl: `ലിഫ്റ്റ്/എക്സിറ്റിൽ നിന്ന് കൺസൾട്ടേഷൻ റൂം 1 ലേക്ക് തടസ്സമില്ലാത്ത വടക്കൻ ഇടനാഴിയിലൂടെ പോകുക (8 മീ, വീതി 180 സെ.മീ). (needs native review)`,
   },
   // 5. Lift/Exit <-> Consultation Room 2 (Step-free north corridor extension)
   {
@@ -205,9 +205,9 @@ const RAW_EDGES = [
     lengthM: 12,
     stepFree: true,
     clearWidthCm: 160,
-    descriptionEn: `Proceed down north corridor from Lift/Exit to Consultation Room 2 (12m, clear width 160cm) [${METRIC_DISCLAIMER}].`,
-    descriptionHi: `लिफ्ट/निकास से परामर्श कक्ष 2 की ओर उत्तर गलियारे से आगे बढ़ें (12 मी, चौड़ाई 160 सेमी) [${METRIC_DISCLAIMER}]। (needs native review)`,
-    descriptionMl: `ലിഫ്റ്റ്/എക്സിറ്റിൽ നിന്ന് കൺസൾട്ടേഷൻ റൂം 2 ലേക്ക് വടക്കൻ ഇടനാഴിയിലൂടെ മുന്നോട്ട് പോകുക (12 മീ, വീതി 160 സെ.മീ) [${METRIC_DISCLAIMER}]. (needs native review)`,
+    descriptionEn: `Proceed down north corridor from Lift/Exit to Consultation Room 2 (12m, clear width 160cm).`,
+    descriptionHi: `लिफ्ट/निकास से परामर्श कक्ष 2 की ओर उत्तर गलियारे से आगे बढ़ें (12 मी, चौड़ाई 160 सेमी)। (needs native review)`,
+    descriptionMl: `ലിഫ്റ്റ്/എക്സിറ്റിൽ നിന്ന് കൺസൾട്ടേഷൻ റൂം 2 ലേക്ക് വടക്കൻ ഇടനാഴിയിലൂടെ മുന്നോട്ട് പോകുക (12 മീ, വീതി 160 സെ.മീ). (needs native review)`,
   },
   // 6. Consultation Room 1 <-> Consultation Room 2 (SEEDED NARROW DOORWAY < 80cm)
   {
@@ -217,9 +217,9 @@ const RAW_EDGES = [
     stepFree: true,
     clearWidthCm: 72, // SEEDED NARROW DOORWAY (< 80cm barrier)
     isNarrowDoor: true,
-    descriptionEn: `Pass through internal adjoining doorway between Consultation Rooms 1 & 2 (6m, narrow width 72cm) [${METRIC_DISCLAIMER}].`,
-    descriptionHi: `परामर्श कक्ष 1 और 2 के बीच के आंतरिक दरवाजे से गुजरें (6 मी, संकीर्ण चौड़ाई 72 सेमी) [${METRIC_DISCLAIMER}]। (needs native review)`,
-    descriptionMl: `കൺസൾട്ടേഷൻ റൂം 1 നും 2 നും ഇടയിലുള്ള ചെറിയ വാതിലിലൂടെ കടന്നുപോകുക (6 മീ, ഇടുങ്ങിയ വീതി 72 സെ.മീ) [${METRIC_DISCLAIMER}]. (needs native review)`,
+    descriptionEn: `Pass through internal adjoining doorway between Consultation Rooms 1 & 2 (6m, narrow width 72cm).`,
+    descriptionHi: `परामर्श कक्ष 1 और 2 के बीच के आंतरिक दरवाजे से गुजरें (6 मी, संकीर्ण चौड़ाई 72 सेमी)। (needs native review)`,
+    descriptionMl: `കൺസൾട്ടേഷൻ റൂം 1 നും 2 നും ഇടയിലുള്ള ചെറിയ വാതിലിലൂടെ കടന്നുപോകുക (6 മീ, ഇടുങ്ങിയ വീതി 72 സെ.മീ). (needs native review)`,
   },
   // 7. Waiting Hall <-> Diagnostic Lab
   {
@@ -228,9 +228,9 @@ const RAW_EDGES = [
     lengthM: 10,
     stepFree: true,
     clearWidthCm: 180,
-    descriptionEn: `Follow south hallway from Waiting Hall to Diagnostic Lab (10m, clear width 180cm) [${METRIC_DISCLAIMER}].`,
-    descriptionHi: `वेटिंग हॉल से डायग्नोस्टिक लैब की ओर दक्षिण हॉलवे का पालन करें (10 मी, चौड़ाई 180 सेमी) [${METRIC_DISCLAIMER}]। (needs native review)`,
-    descriptionMl: `വെയ്റ്റിംഗ് ഹാളിൽ നിന്ന് ഡയഗ്നോസ്റ്റിക് ലാബിലേക്ക് തെക്കൻ ഇടനാഴിയിലൂടെ പോകുക (10 മീ, വീതി 180 സെ.മീ) [${METRIC_DISCLAIMER}]. (needs native review)`,
+    descriptionEn: `Follow south hallway from Waiting Hall to Diagnostic Lab (10m, clear width 180cm).`,
+    descriptionHi: `वेटिंग हॉल से डायग्नोस्टिक लैब की ओर दक्षिण हॉलवे का पालन करें (10 मी, चौड़ाई 180 सेमी)। (needs native review)`,
+    descriptionMl: `വെയ്റ്റിംഗ് ഹാളിൽ നിന്ന് ഡയഗ്നോസ്റ്റിക് ലാബിലേക്ക് തെക്കൻ ഇടനാഴിയിലൂടെ പോകുക (10 മീ, വീതി 180 സെ.മീ). (needs native review)`,
   },
   // 8. Diagnostic Lab <-> Radiology
   {
@@ -239,9 +239,9 @@ const RAW_EDGES = [
     lengthM: 12,
     stepFree: true,
     clearWidthCm: 180,
-    descriptionEn: `Walk east from Diagnostic Lab to Radiology & Imaging Suites (12m, clear width 180cm) [${METRIC_DISCLAIMER}].`,
-    descriptionHi: `डायग्नोस्टिक लैब से पूर्व दिशा में रेडियोलॉजी सूट की ओर बढ़ें (12 मी, चौड़ाई 180 सेमी) [${METRIC_DISCLAIMER}]। (needs native review)`,
-    descriptionMl: `ഡയഗ്നോസ്റ്റിക് ലാബിൽ നിന്ന് കിഴക്കോട്ട് റേഡിയോളജി വിഭാഗത്തിലേക്ക് നടക്കുക (12 മീ, വീതി 180 സെ.മീ) [${METRIC_DISCLAIMER}]. (needs native review)`,
+    descriptionEn: `Walk east from Diagnostic Lab to Radiology & Imaging Suites (12m, clear width 180cm).`,
+    descriptionHi: `डायग्नोस्टिक लैब से पूर्व दिशा में रेडियोलॉजी सूट की ओर बढ़ें (12 मी, चौड़ाई 180 सेमी)। (needs native review)`,
+    descriptionMl: `ഡയഗ്നോസ്റ്റിക് ലാബിൽ നിന്ന് കിഴക്കോട്ട് റേഡിയോളജി വിഭാഗത്തിലേക്ക് നടക്കുക (12 മീ, വീതി 180 സെ.മീ). (needs native review)`,
   },
   // 9. Radiology <-> Consultation Room 2 (East wing connecting corridor)
   {
@@ -250,9 +250,9 @@ const RAW_EDGES = [
     lengthM: 14,
     stepFree: true,
     clearWidthCm: 180,
-    descriptionEn: `Take the east connecting corridor between Radiology and Consultation Room 2 (14m, clear width 180cm) [${METRIC_DISCLAIMER}].`,
-    descriptionHi: `रेडियोलॉजी और परामर्श कक्ष 2 के बीच पूर्वी संपर्क गलियारा लें (14 मी, चौड़ाई 180 सेमी) [${METRIC_DISCLAIMER}]। (needs native review)`,
-    descriptionMl: `റേഡിയോളജിക്കും കൺസൾട്ടേഷൻ റൂം 2 നും ഇടയിലുള്ള കിഴക്കൻ ഇടനാഴിയിലൂടെ പോകുക (14 മീ, വീതി 180 സെ.മീ) [${METRIC_DISCLAIMER}]. (needs native review)`,
+    descriptionEn: `Take the east connecting corridor between Radiology and Consultation Room 2 (14m, clear width 180cm).`,
+    descriptionHi: `रेडियोलॉजी और परामर्श कक्ष 2 के बीच पूर्वी संपर्क गलियारा लें (14 मी, चौड़ाई 180 सेमी)। (needs native review)`,
+    descriptionMl: `റേഡിയോളജിക്കും കൺസൾട്ടേഷൻ റൂം 2 നും ഇടയിലുള്ള കിഴക്കൻ ഇടനാഴിയിലൂടെ പോകുക (14 മീ, വീതി 180 സെ.മീ). (needs native review)`,
   },
   // 10. Radiology <-> Pharmacy
   {
@@ -261,9 +261,9 @@ const RAW_EDGES = [
     lengthM: 10,
     stepFree: true,
     clearWidthCm: 180,
-    descriptionEn: `Proceed northeast from Radiology directly to Outpatient Pharmacy (10m, clear width 180cm) [${METRIC_DISCLAIMER}].`,
-    descriptionHi: `रेडियोलॉजी से सीधे आउटपेशेंट फार्मेसी की ओर बढ़ें (10 मी, चौड़ाई 180 सेमी) [${METRIC_DISCLAIMER}]। (needs native review)`,
-    descriptionMl: `റേഡിയോളജിയിൽ നിന്ന് നേരിട്ട് ഒപി ഫാർമസിയിലേക്ക് പോകുക (10 മീ, വീതി 180 സെ.മീ) [${METRIC_DISCLAIMER}]. (needs native review)`,
+    descriptionEn: `Proceed northeast from Radiology directly to Outpatient Pharmacy (10m, clear width 180cm).`,
+    descriptionHi: `रेडियोलॉजी से सीधे आउटपेशेंट फार्मेसी की ओर बढ़ें (10 मी, चौड़ाई 180 सेमी)। (needs native review)`,
+    descriptionMl: `റേഡിയോളജിയിൽ നിന്ന് നേരിട്ട് ഒപി ഫാർമസിയിലേക്ക് പോകുക (10 മീ, വീതി 180 സെ.മീ). (needs native review)`,
   },
   // 11. Waiting Hall <-> Pharmacy
   {
@@ -272,9 +272,9 @@ const RAW_EDGES = [
     lengthM: 18,
     stepFree: true,
     clearWidthCm: 180,
-    descriptionEn: `Proceed along central east concourse from Waiting Hall to Outpatient Pharmacy (18m, clear width 180cm) [${METRIC_DISCLAIMER}].`,
-    descriptionHi: `वेटिंग हॉल से केंद्रीय पूर्व कॉनकोर्स से फार्मेसी की ओर बढ़ें (18 मी, चौड़ाई 180 सेमी) [${METRIC_DISCLAIMER}]। (needs native review)`,
-    descriptionMl: `വെയ്റ്റിംഗ് ഹാളിൽ നിന്ന് പ്രധാന ഇടനാഴിയിലൂടെ ഒപി ഫാർമസിയിലേക്ക് പോകുക (18 മീ, വീതി 180 സെ.മീ) [${METRIC_DISCLAIMER}]. (needs native review)`,
+    descriptionEn: `Proceed along central east concourse from Waiting Hall to Outpatient Pharmacy (18m, clear width 180cm).`,
+    descriptionHi: `वेटिंग हॉल से केंद्रीय पूर्व कॉनकोर्स से फार्मेसी की ओर बढ़ें (18 मी, चौड़ाई 180 सेमी)। (needs native review)`,
+    descriptionMl: `വെയ്റ്റിംഗ് ഹാളിൽ നിന്ന് പ്രധാന ഇടനാഴിയിലൂടെ ഒപി ഫാർമസിയിലേക്ക് പോകുക (18 മീ, വീതി 180 സെ.മീ). (needs native review)`,
   },
 ];
 

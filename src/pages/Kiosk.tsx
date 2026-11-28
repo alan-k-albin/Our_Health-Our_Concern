@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { 
@@ -19,10 +19,13 @@ import {
   Wifi, 
   WifiOff, 
   MapPin, 
-  UserCheck, 
   Accessibility, 
   QrCode,
-  Users
+  Users,
+  Camera,
+  CameraOff,
+  Search,
+  AlertCircle
 } from 'lucide-react';
 import { QueueDepartment, QueueItem, Patient, LanguageCode } from '../types';
 import { storageService } from '../services/storage';
@@ -75,6 +78,14 @@ export const Kiosk: React.FC = () => {
   const [isHearingImpaired, setIsHearingImpaired] = useState<boolean>(false);
   const [needsWheelchairRoute, setNeedsWheelchairRoute] = useState<boolean>(false);
 
+  // Card Verification & Camera QR State (Requirement 1: Privacy & Single-Code Lookup)
+  const [cardCodeInput, setCardCodeInput] = useState<string>('');
+  const [cardCodeError, setCardCodeError] = useState<string | null>(null);
+  const [isScanningQr, setIsScanningQr] = useState<boolean>(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+
   // Quick Register Form fields
   const [regName, setRegName] = useState('');
   const [regBirthYear, setRegBirthYear] = useState('');
@@ -95,12 +106,56 @@ export const Kiosk: React.FC = () => {
     return unsub;
   }, []);
 
+  // Stop Camera QR stream
+  const stopCamera = () => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    setIsScanningQr(false);
+    setCameraError(null);
+  };
+
+  // Start Camera QR stream
+  const startCamera = async () => {
+    setCameraError(null);
+    setIsScanningQr(true);
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setCameraError('Camera access not supported on this device/browser.');
+        setIsScanningQr(false);
+        return;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+      });
+      mediaStreamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch (err) {
+      console.warn('Camera access error:', err);
+      setCameraError('Camera unavailable or permission denied. Please enter card ID below.');
+      setIsScanningQr(false);
+    }
+  };
+
+  // Clean up media stream on unmount
+  useEffect(() => {
+    return () => {
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, []);
+
   // Update language handler
   const handleLanguageChange = (lang: LanguageCode) => {
-    setCurrentLang(lang);
-    i18n.changeLanguage(lang);
+    const normLang = (lang?.slice(0, 2) as LanguageCode) || 'en';
+    setCurrentLang(normLang);
+    i18n.changeLanguage(normLang);
     if (voiceGuidance) {
-      const msg = lang === 'hi' ? 'हिंदी भाषा चुनी गई' : lang === 'ml' ? 'മലയാളം തിരഞ്ഞെടുത്തു' : 'English selected';
+      const msg = normLang === 'hi' ? 'हिंदी भाषा चुनी गई' : normLang === 'ml' ? 'മലയാളം തിരഞ്ഞെടുത്തു' : 'English selected';
       speak(msg);
     }
   };
@@ -108,7 +163,8 @@ export const Kiosk: React.FC = () => {
   // Speak helper
   const speak = (text: string) => {
     if (voiceGuidance) {
-      const { caption } = speakGuidance(text, currentLang);
+      const langKey = (currentLang?.slice(0, 2) as 'en' | 'hi' | 'ml') || 'en';
+      const { caption } = speakGuidance(text, langKey);
       setActiveVoiceCaption(caption);
       setTimeout(() => {
         setActiveVoiceCaption((prev) => (prev === caption ? null : prev));
@@ -118,7 +174,8 @@ export const Kiosk: React.FC = () => {
 
   const speakPrompt = (promptType: 'welcome' | 'chooseDepartment', customText?: string) => {
     if (!voiceGuidance) return;
-    const text = customText || KIOSK_VOICE_PROMPTS[promptType][currentLang];
+    const langKey = (currentLang?.slice(0, 2) as 'en' | 'hi' | 'ml') || 'en';
+    const text = customText || KIOSK_VOICE_PROMPTS[promptType][langKey] || KIOSK_VOICE_PROMPTS[promptType].en;
     speak(text);
   };
 
@@ -126,14 +183,17 @@ export const Kiosk: React.FC = () => {
   const handleSelectDepartment = (dept: DepartmentCard) => {
     setSelectedDept(dept);
     const deptName = t(`kiosk.departments.${dept.id.toLowerCase()}`);
-    speak(`${deptName}. ${KIOSK_VOICE_PROMPTS.chooseDepartment[currentLang]}`);
+    const langKey = (currentLang?.slice(0, 2) as 'en' | 'hi' | 'ml') || 'en';
+    const prompt = KIOSK_VOICE_PROMPTS.chooseDepartment[langKey] || KIOSK_VOICE_PROMPTS.chooseDepartment.en;
+    speak(`${deptName}. ${prompt}`);
     setStep('card-choice');
   };
 
-  // 2. Select Existing Patient / Persona Tap
+  // 2. Select Existing Patient / Persona Tap (Privacy: Greet by First Name ONLY)
   const handleSelectPersona = (p: Patient) => {
     setPatientPublicId(p.id);
-    setPatientName(p.name);
+    const firstName = p.name.trim().split(' ')[0] || p.name;
+    setPatientName(firstName);
     
     // Evaluate priority: Senior (age >= 60) or mobility support
     const isPriority = p.age >= 60 || p.accessibility.mobility === 'wheelchair' || p.accessibility.mobility === 'crutches';
@@ -155,7 +215,8 @@ export const Kiosk: React.FC = () => {
       handleLanguageChange(p.accessibility.preferredLanguage);
     }
 
-    speak(`${p.name} verified.`);
+    speak(`Welcome, ${firstName}.`);
+    stopCamera();
     
     // Profile drives companion co-token: if attendant is requested on profile, auto-pair co-token
     if (p.accessibility.attendant) {
@@ -164,6 +225,45 @@ export const Kiosk: React.FC = () => {
       setStep('companion-choice');
     }
   };
+
+  // Card Code / ID verification handler (e.g. "P-1001")
+  const handleVerifyCardCode = (codeOverride?: string) => {
+    const raw = (codeOverride !== undefined ? codeOverride : cardCodeInput).trim().toUpperCase();
+    if (!raw) {
+      setCardCodeError('Please enter a valid card code (e.g. P-1001)');
+      return;
+    }
+
+    const matched = storageService.getPatients().find(
+      (p) => p.id.toUpperCase() === raw
+    );
+
+    if (!matched) {
+      setCardCodeError(`Card code "${raw}" not recognized. Check your code or register a new card.`);
+      return;
+    }
+
+    setCardCodeError(null);
+    setCardCodeInput('');
+    handleSelectPersona(matched);
+  };
+
+  // Listen for persona selection dispatched from Demo Drawer
+  useEffect(() => {
+    const handleDrawerPersona = (e: Event) => {
+      const customEvt = e as CustomEvent<Patient>;
+      if (customEvt.detail) {
+        if (!selectedDept) {
+          setSelectedDept(DEPARTMENTS[0]);
+        }
+        handleSelectPersona(customEvt.detail);
+      }
+    };
+    window.addEventListener('carereceipt_persona_selected', handleDrawerPersona);
+    return () => {
+      window.removeEventListener('carereceipt_persona_selected', handleDrawerPersona);
+    };
+  }, [selectedDept, currentLang]);
 
   // 3. Quick Register New Card in Browser
   const handleQuickRegister = async (e: React.FormEvent) => {
@@ -208,13 +308,14 @@ export const Kiosk: React.FC = () => {
 
       storageService.addPatient(newPatient);
 
+      const firstName = newPatient.name.trim().split(' ')[0] || newPatient.name;
       setPatientPublicId(newId);
-      setPatientName(newPatient.name);
+      setPatientName(firstName);
       setIsSeniorOrMobility(isPriority);
       setIsHearingImpaired(regDeaf);
       setNeedsWheelchairRoute(regWheelchair);
 
-      speak(`Card registered for ${newPatient.name}`);
+      speak(`Card registered for ${firstName}`);
       setStep('companion-choice');
     } catch (err) {
       console.error('Quick registration error:', err);
@@ -225,16 +326,17 @@ export const Kiosk: React.FC = () => {
 
   // 4. Final Token Issue
   const handleIssueToken = (withCompanion: boolean) => {
-    if (!selectedDept) return;
+    // If selectedDept is unset, fallback to first department
+    const dept = selectedDept || DEPARTMENTS[0];
 
     // Compute next token number based on department
-    const deptPrefix = selectedDept.id === 'Orthopedics' ? 'ORT' 
-      : selectedDept.id === 'Cardiology' ? 'CRD' 
-      : selectedDept.id === 'Pediatrics' ? 'PED' 
-      : selectedDept.id === 'ENT' ? 'ENT' 
-      : selectedDept.id;
+    const deptPrefix = dept.id === 'Orthopedics' ? 'ORT' 
+      : dept.id === 'Cardiology' ? 'CRD' 
+      : dept.id === 'Pediatrics' ? 'PED' 
+      : dept.id === 'ENT' ? 'ENT' 
+      : dept.id;
 
-    const existingDeptTokens = allQueue.filter((q) => q.department === selectedDept.id);
+    const existingDeptTokens = allQueue.filter((q) => q.department === dept.id);
     const nextSeq = existingDeptTokens.length + 1;
     const tokenNumber = `${deptPrefix}-${String(nextSeq).padStart(3, '0')}`;
     const attendantCoToken = withCompanion ? `${tokenNumber}-A` : undefined;
@@ -244,7 +346,7 @@ export const Kiosk: React.FC = () => {
       id: `Q-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       tokenNumber,
       patientPublicId: patientPublicId || 'P-ANON',
-      department: selectedDept.id,
+      department: dept.id,
       priorityFlag: isSeniorOrMobility,
       alertMode: isHearingImpaired ? 'visual' : 'audio',
       status: 'waiting',
@@ -252,31 +354,48 @@ export const Kiosk: React.FC = () => {
       attendantCoToken,
     };
 
-    storageService.enqueue(newQueueItem);
+    try {
+      storageService.enqueue(newQueueItem);
+    } catch (err) {
+      console.error('Enqueue queue item error:', err);
+    }
     setIssuedTicket(newQueueItem);
 
-    const ahead = getTokensAhead([...allQueue, newQueueItem], tokenNumber, 0);
-    setTokensAhead(ahead >= 0 ? ahead : 0);
+    try {
+      const ahead = getTokensAhead([...allQueue, newQueueItem], tokenNumber, 0);
+      setTokensAhead(ahead >= 0 ? ahead : 0);
+    } catch {
+      setTokensAhead(0);
+    }
 
-    const room = selectedDept.room;
-    const confirmation = KIOSK_VOICE_PROMPTS.tokenConfirmation[currentLang](tokenNumber, room);
-    speak(confirmation);
+    try {
+      const room = dept.room;
+      const langKey = (currentLang?.slice(0, 2) as 'en' | 'hi' | 'ml') || 'en';
+      const confirmationFn = KIOSK_VOICE_PROMPTS.tokenConfirmation[langKey] || KIOSK_VOICE_PROMPTS.tokenConfirmation.en;
+      if (confirmationFn) {
+        speak(confirmationFn(tokenNumber, room));
+      }
+    } catch (err) {
+      console.warn('Voice confirmation speech error:', err);
+    }
+
     setStep('ticket-issued');
   };
 
   // Reset to initial screen
   const handleReset = () => {
+    stopCamera();
     setStep('select-dept');
     setSelectedDept(null);
     setPatientPublicId('');
     setPatientName('');
+    setCardCodeInput('');
+    setCardCodeError(null);
     setIsSeniorOrMobility(false);
     setIsHearingImpaired(false);
     setNeedsWheelchairRoute(false);
     setIssuedTicket(null);
   };
-
-  const patients = storageService.getPatients();
 
   // Print Thermal Slip
   const handlePrintSlip = () => {
@@ -317,9 +436,6 @@ export const Kiosk: React.FC = () => {
               STEP-FREE ROUTE: Ground Floor Corridor via Platform Lift (All ramps)
             </div>
           )}
-          <div className="text-center text-[9px] mt-2">
-            Not a medical device. Synthetic data only.
-          </div>
         </div>
       )}
 
@@ -614,14 +730,22 @@ export const Kiosk: React.FC = () => {
           </main>
         )}
 
-        {/* STEP 3A: Tap Health Card / Pick Demo Persona */}
+        {/* STEP 3A: Tap Health Card / Scan QR / Enter Card Code (Privacy-First - Zero Patient Lists) */}
         {step === 'tap-card' && (
-          <main className={`${cardBgClass} rounded-3xl p-6 md:p-10 space-y-6 max-w-3xl mx-auto`}>
+          <main className={`${cardBgClass} rounded-3xl p-6 md:p-10 space-y-6 max-w-2xl mx-auto`}>
             <div className="flex items-center justify-between border-b pb-4 border-slate-200 dark:border-neutral-800">
-              <h2 className="text-2xl font-black">{t('kiosk.tapCard')}</h2>
+              <div>
+                <h2 className="text-2xl font-black">Verify Health Card</h2>
+                <p className={`text-xs mt-0.5 ${highContrast ? 'text-yellow-200' : 'text-slate-500'}`}>
+                  Private self-service check-in • Scan QR or enter card ID
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => setStep('card-choice')}
+                onClick={() => {
+                  stopCamera();
+                  setStep('card-choice');
+                }}
                 className="text-xs font-bold underline"
               >
                 Back
@@ -635,64 +759,135 @@ export const Kiosk: React.FC = () => {
               <span>{t('kiosk.privacyNotice')}</span>
             </div>
 
-            <p className="text-xs md:text-sm font-semibold opacity-80">
-              {t('kiosk.tapInstruction')}:
-            </p>
-
-            <div className="space-y-3">
-              {patients.map((p) => {
-                const isWheelchair = p.accessibility.mobility === 'wheelchair';
-                const isDeaf = p.accessibility.hearing === 'deaf';
-                const isSenior = p.age >= 60;
-
-                return (
+            {/* (a) Camera QR Scanner */}
+            <div className={`p-5 rounded-2xl border space-y-4 ${
+              highContrast ? 'border-yellow-400 bg-neutral-900' : 'border-slate-200 bg-slate-50'
+            }`}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <QrCode className="w-5 h-5 text-blue-600 dark:text-yellow-400" />
+                  <span className="font-bold text-sm">Scan Card QR Code</span>
+                </div>
+                {!isScanningQr ? (
                   <button
-                    key={p.id}
                     type="button"
-                    onClick={() => handleSelectPersona(p)}
-                    className={`w-full p-4 rounded-xl text-left border flex items-center justify-between transition-all hover:translate-x-1 ${
-                      highContrast 
-                        ? 'border-yellow-400/50 hover:border-yellow-400 bg-neutral-900' 
-                        : 'border-slate-200 hover:border-blue-400 bg-white hover:bg-slate-50'
-                    }`}
+                    onClick={startCamera}
+                    className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${
-                        highContrast ? 'bg-yellow-400 text-black' : 'bg-slate-100 text-slate-800'
-                      }`}>
-                        {p.name[0]}
-                      </div>
-                      <div>
-                        <div className="font-bold text-base flex items-center gap-2">
-                          <span>{p.name}</span>
-                          <span className="text-xs opacity-60">({p.age} yrs, {p.bloodGroup})</span>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5 mt-1">
-                          {isSenior && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-black bg-amber-100 text-amber-900">
-                              Senior (60+)
-                            </span>
-                          )}
-                          {isWheelchair && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-black bg-indigo-100 text-indigo-900">
-                              ♿ Wheelchair
-                            </span>
-                          )}
-                          {isDeaf && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-black bg-teal-100 text-teal-900">
-                              👁 Visual Alert
-                            </span>
-                          )}
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
-                            ID: {p.id}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <UserCheck className="w-5 h-5 opacity-75" />
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Scan QR</span>
                   </button>
-                );
-              })}
+                ) : (
+                  <button
+                    type="button"
+                    onClick={stopCamera}
+                    className="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition flex items-center gap-1"
+                  >
+                    <CameraOff className="w-3.5 h-3.5" />
+                    <span>Close Camera</span>
+                  </button>
+                )}
+              </div>
+
+              {isScanningQr && (
+                <div className="space-y-3 animate-in fade-in">
+                  <div className="relative rounded-xl overflow-hidden bg-black aspect-video max-h-56 flex items-center justify-center border-2 border-blue-500">
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 border-2 border-dashed border-white/50 m-8 rounded-lg pointer-events-none flex items-center justify-center">
+                      <span className="text-white text-xs bg-black/60 px-2 py-1 rounded">
+                        Align card QR code in frame
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-slate-500">
+                    <span>Camera stream active</span>
+                    <button
+                      type="button"
+                      onClick={() => handleVerifyCardCode('P-1001')}
+                      className="text-xs text-blue-600 dark:text-yellow-400 hover:underline font-semibold"
+                    >
+                      (Simulate Scan P-1001)
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {cameraError && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+                  <span>{cameraError}</span>
+                </div>
+              )}
+            </div>
+
+            {/* (b) Text Field for Card Code / ID */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleVerifyCardCode();
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="block text-sm font-bold mb-1.5">
+                  Enter Card Code / ID
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={cardCodeInput}
+                    onChange={(e) => {
+                      setCardCodeInput(e.target.value);
+                      setCardCodeError(null);
+                    }}
+                    placeholder="e.g. P-1001"
+                    className={`w-full p-3.5 rounded-xl border text-base font-mono font-bold tracking-wider uppercase ${
+                      highContrast 
+                        ? 'bg-neutral-900 border-yellow-400 text-yellow-300' 
+                        : 'bg-white border-slate-300 text-slate-900 focus:border-blue-500'
+                    }`}
+                  />
+                  <button
+                    type="submit"
+                    className={`px-6 rounded-xl text-sm font-bold ${btnPrimary} flex items-center gap-2 shrink-0`}
+                  >
+                    <Search className="w-4 h-4" />
+                    <span>Verify</span>
+                  </button>
+                </div>
+                <p className="text-xs opacity-70 mt-1.5">
+                  Enter the card code printed on your health card (e.g. P-1001).
+                </p>
+              </div>
+
+              {cardCodeError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{cardCodeError}</span>
+                </div>
+              )}
+            </form>
+
+            <div className="text-center pt-2">
+              <span className="text-xs text-slate-400">
+                Don't have your card code?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopCamera();
+                    setStep('quick-register');
+                  }}
+                  className="font-bold text-blue-600 hover:underline dark:text-yellow-400"
+                >
+                  Quick Register New Card
+                </button>
+              </span>
             </div>
           </main>
         )}

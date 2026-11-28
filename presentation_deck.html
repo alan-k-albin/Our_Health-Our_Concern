@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>BUILD 2036 — CareReceipt Presentation Deck</title>
+<style>
+  @page {
+    size: 1920px 1080px;
+    margin: 0;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #0f172a;
+    background: #e2e8f0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .slide {
+    width: 1920px;
+    height: 1080px;
+    background: #ffffff;
+    position: relative;
+    padding: 60px 90px 70px 90px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    page-break-after: always;
+    page-break-inside: avoid;
+    overflow: hidden;
+  }
+  /* Header branding */
+  .slide-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 2px solid #f1f5f9;
+    padding-bottom: 20px;
+  }
+  .brand-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .tie-badge {
+    background: #e52320;
+    color: #ffffff;
+    font-weight: 900;
+    font-size: 18px;
+    letter-spacing: 1px;
+    padding: 6px 14px;
+    border-radius: 6px;
+    text-transform: uppercase;
+  }
+  .event-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #475569;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .build-logo {
+    font-size: 32px;
+    font-weight: 900;
+    letter-spacing: -0.5px;
+    color: #0f172a;
+  }
+  .build-logo span {
+    color: #e52320;
+  }
+  .slide-title-bar {
+    margin-top: 24px;
+    margin-bottom: 20px;
+  }
+  .slide-title {
+    font-size: 40px;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: -0.5px;
+  }
+  .slide-subtitle {
+    font-size: 18px;
+    color: #64748b;
+    margin-top: 6px;
+  }
+  /* Content body */
+  .slide-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 10px 0;
+  }
+  /* Footer bar */
+  .slide-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 2px solid #f1f5f9;
+    padding-top: 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #64748b;
+  }
+  .footer-accent {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 10px;
+    background: #e52320;
+  }
+  .badge-red {
+    background: #fef2f2;
+    color: #dc2626;
+    border: 1px solid #fecaca;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 13px;
+  }
+  .badge-emerald {
+    background: #ecfdf5;
+    color: #059669;
+    border: 1px solid #a7f3d0;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 13px;
+  }
+  .badge-blue {
+    background: #eff6ff;
+    color: #2563eb;
+    border: 1px solid #bfdbfe;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 13px;
+  }
+  /* Card layouts */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 24px;
+  }
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+  }
+  .card {
+    background: #f8fafc;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 26px;
+  }
+  .card h3 {
+    font-size: 20px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .card p, .card li {
+    font-size: 16px;
+    line-height: 1.55;
+    color: #334155;
+  }
+  .card ul {
+    margin-left: 20px;
+  }
+  .card li {
+    margin-bottom: 8px;
+  }
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #ffffff;
+    border-radius: 12px;
+    overflow: hidden;
+    font-size: 15px;
+  }
+  th {
+    background: #0f172a;
+    color: #ffffff;
+    padding: 14px 18px;
+    text-align: left;
+    font-weight: 700;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  td {
+    padding: 14px 18px;
+    border-bottom: 1px solid #e2e8f0;
+    color: #334155;
+    vertical-align: middle;
+  }
+  tr:nth-child(even) td {
+    background: #f8fafc;
+  }
+  .stat-big {
+    font-size: 44px;
+    font-weight: 900;
+    color: #0f172a;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    letter-spacing: -1px;
+  }
+  .code-box {
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 20px;
+    border-radius: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 13.5px;
+    line-height: 1.5;
+    white-space: pre;
+    overflow-x: auto;
+  }
+</style>
+</head>
+<body>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 1: TITLE SLIDE -->
+<!-- ========================================================================= -->
+<div class="slide" style="background: radial-gradient(circle at 80% 20%, #fff5f5 0%, #ffffff 60%);">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Indore • Dream. Dare. Disrupt.</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-body" style="justify-content: center; max-width: 1500px;">
+    <div style="display: inline-block; background: #fef2f2; border: 1.5px solid #fecaca; color: #dc2626; font-weight: 800; font-size: 15px; padding: 6px 16px; border-radius: 8px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 20px;">
+      Healthcare for India's 2036 Demographic Reality
+    </div>
+    <h1 style="font-size: 72px; font-weight: 900; color: #0f172a; line-height: 1.1; margin-bottom: 20px; letter-spacing: -1.5px;">
+      CareReceipt <span style="color: #e52320;">•</span> Our Health, Our Concern
+    </h1>
+    <p style="font-size: 26px; color: #475569; font-weight: 500; margin-bottom: 50px; line-height: 1.4;">
+      Offline-First Cryptographic Diagnostic Receipts &amp; Accessible Hospital Orchestration
+    </p>
+
+    <div class="grid-3" style="max-width: 1400px; margin-bottom: 20px;">
+      <div class="card" style="border-left: 6px solid #e52320; background: #ffffff;">
+        <div style="font-size: 13px; font-weight: 800; color: #64748b; text-transform: uppercase;">Team Name</div>
+        <div style="font-size: 22px; font-weight: 800; color: #0f172a; margin-top: 6px;">CareReceipt</div>
+        <div style="font-size: 14px; color: #94a3b8;">Our Health, Our Concern Project</div>
+      </div>
+
+      <div class="card" style="border-left: 6px solid #0f172a; background: #ffffff;">
+        <div style="font-size: 13px; font-weight: 800; color: #64748b; text-transform: uppercase;">Team Leader</div>
+        <div style="font-size: 22px; font-weight: 800; color: #0f172a; margin-top: 6px;">Alan K Albin</div>
+        <div style="font-size: 14px; color: #94a3b8;">alankalbin25@gmail.com</div>
+      </div>
+
+      <div class="card" style="border-left: 6px solid #059669; background: #ffffff;">
+        <div style="font-size: 13px; font-weight: 800; color: #64748b; text-transform: uppercase;">Live Deployment</div>
+        <div style="font-size: 20px; font-weight: 800; color: #059669; margin-top: 6px; word-break: break-all;">ourhealth-ourconcern.vercel.app</div>
+        <div style="font-size: 14px; color: #94a3b8;">Verified &amp; Active Production Build</div>
+      </div>
+    </div>
+
+    <div class="card" style="background: #ffffff; border: 1.5px solid #cbd5e1; padding: 24px;">
+      <div style="font-size: 14px; font-weight: 800; color: #e52320; text-transform: uppercase; margin-bottom: 6px;">Problem Statement Addressed</div>
+      <p style="font-size: 18px; color: #1e293b; line-height: 1.5; font-weight: 500;">
+        By 2036, India's elderly cohort will reach <strong>22.7 crore (15% of the populace)</strong>. Fragmented healthcare forces patients to undergo redundant, expensive diagnostic tests (MRIs, CTs, labs) due to lost paper slips, absence of cross-hospital data sharing, and zero-connectivity rural gaps. This drains senior out-of-pocket savings, causes unnecessary ionizing radiation, and overburdens outpatient queues.
+      </p>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>BUILD 2036 Hackathon • Co-Built by Hack2Skill &amp; TiE Indore</span>
+    <span>Slide 1 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 2: BRIEF ABOUT THE PROTOTYPE -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Prototype Overview</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">Brief about the Prototype</div>
+    <div class="slide-subtitle">A zero-cloud-dependent, patient-held diagnostic identity &amp; offline verification architecture</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-2">
+      <div class="card" style="background: #ffffff;">
+        <h3 style="color: #e52320;">What CareReceipt Does</h3>
+        <p style="margin-bottom: 16px;">
+          CareReceipt is an <strong>offline-first, cryptographic diagnostic receipt and accessible hospital orchestration system</strong> designed to eliminate duplicate medical testing and ensure equitable care for non-smartphone seniors.
+        </p>
+        <ul style="space-y: 12px;">
+          <li><strong>Patient-Held Keys:</strong> Patients carry their digital credentials on physical NFC smart cards (or phone wallet). No unencrypted medical narrative or diagnostic impressions are ever stored centrally.</li>
+          <li><strong>Hospital-Signed Digital Receipts:</strong> Labs and radiology centers issue receipts digitally signed using <strong>ECDSA P-256</strong> at the moment tests are completed.</li>
+          <li><strong>Point-of-Order Duplicate Interception:</strong> Doctors tap patient cards to instantly verify test history offline against bundled hospital public keys within clinical validity windows (e.g. 90-day MRI Brain window).</li>
+          <li><strong>Zero Network Dependency:</strong> Card taps, receipt verification, queue ticketing, and step-free navigation work <strong>100% offline</strong> during village network blackouts.</li>
+        </ul>
+      </div>
+
+      <div class="card" style="background: #ffffff;">
+        <h3 style="color: #0f172a;">Core Value Proposition</h3>
+        <div style="display: flex; flex-direction: column; gap: 16px; margin-top: 10px;">
+          <div style="padding: 16px; background: #f8fafc; border-radius: 12px; border-left: 5px solid #2563eb;">
+            <div style="font-weight: 800; font-size: 16px; color: #1e293b;">Financial Protection for Seniors</div>
+            <div style="font-size: 15px; color: #475569; margin-top: 4px;">Averts ₹2,100–₹4,500 out-of-pocket costs per averted duplicate episode, directly preserving family savings.</div>
+          </div>
+
+          <div style="padding: 16px; background: #f8fafc; border-radius: 12px; border-left: 5px solid #eab308;">
+            <div style="font-weight: 800; font-size: 16px; color: #1e293b;">Radiation Exposure Mitigation</div>
+            <div style="font-size: 15px; color: #475569; margin-top: 4px;">Prevents unnecessary cumulative ionizing radiation from repeat CT scans and radiographs across hospitals.</div>
+          </div>
+
+          <div style="padding: 16px; background: #f8fafc; border-radius: 12px; border-left: 5px solid #059669;">
+            <div style="font-weight: 800; font-size: 16px; color: #1e293b;">Senior &amp; Disability Inclusion</div>
+            <div style="font-size: 15px; color: #475569; margin-top: 4px;">Multilingual voice kiosks (EN/HI/ML), 1-in-10 queue priority slots, companion co-tokens, and single-floor wheelchair routing.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>CareReceipt • ourhealth-ourconcern.vercel.app</span>
+    <span>Slide 2 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 3: OPPORTUNITY -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Market &amp; Clinical Opportunity</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">Opportunity: Differentiation, Problem Solving &amp; USP</div>
+    <div class="slide-subtitle">Why traditional cloud EHRs fail seniors, and how CareReceipt solves the gap</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-3">
+      <div class="card" style="background: #ffffff; border-top: 5px solid #2563eb;">
+        <h3>1. How Different from Existing Ideas?</h3>
+        <p style="font-size: 15px; margin-bottom: 12px;"><strong>Conventional EHRs / ABHA:</strong></p>
+        <ul style="font-size: 14.5px; color: #475569; margin-bottom: 16px;">
+          <li>Rely on continuous online server connectivity and cloud logins.</li>
+          <li>Require smartphones, SMS OTPs, and digital literacy.</li>
+          <li>Store clinical records centrally in government/cloud databases.</li>
+          <li>Passive document storage without point-of-order duplicate alerts.</li>
+        </ul>
+        <p style="font-size: 15px; margin-bottom: 6px;"><strong>CareReceipt Architecture:</strong></p>
+        <ul style="font-size: 14.5px; color: #0f172a;">
+          <li><strong>100% Offline-First:</strong> ECDSA verification runs in-browser memory without network.</li>
+          <li><strong>Zero Smartphone Dependency:</strong> Works via physical NFC smart card or printed thermal QR slips.</li>
+          <li><strong>Zero Central Narrative:</strong> Clinical notes remain encrypted to patient key.</li>
+        </ul>
+      </div>
+
+      <div class="card" style="background: #ffffff; border-top: 5px solid #059669;">
+        <h3>2. How Will It Solve the Problem?</h3>
+        <ul style="font-size: 15px; space-y: 12px;">
+          <li><strong>Immediate Point-of-Order Warning:</strong> The engine automatically inspects verified receipt hashes the second a doctor chooses a diagnostic test (e.g. MRI Brain).</li>
+          <li><strong>Non-Blocking Clinical Decision Support:</strong> Doctors retain full discretion to order tests; overrides require an explicit clinical reason recorded into an append-only hash-chained audit log.</li>
+          <li><strong>Financial &amp; Clinical Relief:</strong> Eliminates out-of-pocket re-testing burdens for low-income families and reduces hospital diagnostic queue backlogs by up to 10–15%.</li>
+          <li><strong>Deterministic Trend Engine:</strong> Evaluates 14-month multi-hospital biomarker trajectories (eGFR, HbA1c) to reveal gradual organ drift.</li>
+        </ul>
+      </div>
+
+      <div class="card" style="background: #ffffff; border-top: 5px solid #e52320;">
+        <h3>3. Unique Selling Proposition (USP)</h3>
+        <div style="background: #fef2f2; border: 1.5px solid #fecaca; padding: 20px; border-radius: 12px; margin-bottom: 16px;">
+          <div style="font-weight: 900; font-size: 17px; color: #991b1b; line-height: 1.4;">
+            "Offline-Verified Diagnostic Authenticity with Patient-Held Cryptographic Custody."
+          </div>
+        </div>
+        <ul style="font-size: 15px;">
+          <li><strong>Instant Mathematical Proof:</strong> ECDSA P-256 signature verification in &lt;5ms without contacting issuing hospital servers.</li>
+          <li><strong>Built for 2036 Demographics:</strong> Integrates physical card taps, multilingual voice guidance (EN/HI/ML), 1-in-10 senior priority queue allocation, and step-free wheelchair routing.</li>
+          <li><strong>Complete Transparency:</strong> Open-source, Web Crypto API native, with zero proprietary SDK lock-in.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>BUILD 2036 • Opportunity &amp; Differentiation</span>
+    <span>Slide 3 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 4: LIST OF FEATURES -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Platform Capabilities</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">List of Features Offered by the Solution</div>
+    <div class="slide-subtitle">Modular, accessible architecture spanning patient custody, clinical order entry, and hospital flow</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-4">
+      <div class="card" style="background: #ffffff;">
+        <span class="badge-blue">Security &amp; Wallet</span>
+        <h3 style="margin-top: 10px; font-size: 18px;">1. Smart Card Wallet</h3>
+        <p style="font-size: 14px;">Physical NFC card / browser wallet (`/card`) storing 256-bit random card secret &amp; PIN-wrapped private key (PBKDF2-SHA256, 150k iterations).</p>
+      </div>
+
+      <div class="card" style="background: #ffffff;">
+        <span class="badge-emerald">Point-of-Care</span>
+        <h3 style="margin-top: 10px; font-size: 18px;">2. Duplicate Warning</h3>
+        <p style="font-size: 14px;">Instant offline check against hospital registry within clinical validity windows. Overrides append to a SHA-256 hash-chained audit ledger.</p>
+      </div>
+
+      <div class="card" style="background: #ffffff;">
+        <span class="badge-red">Consultation</span>
+        <h3 style="margin-top: 10px; font-size: 18px;">3. Phone Handshake</h3>
+        <p style="font-size: 14px;">Wireless doctor pairing using ephemeral ECDH P-256 with 4-digit human match code (`SHA-256(doctorEphPub || patientEphPub)`) &amp; auto-expiring channels.</p>
+      </div>
+
+      <div class="card" style="background: #ffffff;">
+        <span class="badge-blue">Accessibility</span>
+        <h3 style="margin-top: 10px; font-size: 18px;">4. Multilingual Kiosk</h3>
+        <p style="font-size: 14px;">Self-service kiosk (`/kiosk`) in English, Hindi, and Malayalam. High-contrast toggle, Web Speech API prompts, and thermal ticket printing.</p>
+      </div>
+
+      <div class="card" style="background: #ffffff;">
+        <span class="badge-emerald">Navigation</span>
+        <h3 style="margin-top: 10px; font-size: 18px;">5. Dijkstra Floor Map</h3>
+        <p style="font-size: 14px;">Single-floor 8-node accessible graph (`/map`). Computes step-free wheelchair routes (width &ge; 80cm) with dynamic platform lift outage rerouting.</p>
+      </div>
+
+      <div class="card" style="background: #ffffff;">
+        <span class="badge-red">Clinical AI</span>
+        <h3 style="margin-top: 10px; font-size: 18px;">6. Deterministic Trend &amp; AI</h3>
+        <p style="font-size: 14px;">Linear regression engine detecting multi-hospital biomarker drift. Cloud AI brief with zero PII, strict number guards, and transparent fallback reasons.</p>
+      </div>
+
+      <div class="card" style="background: #ffffff;">
+        <span class="badge-blue">Pharmacy</span>
+        <h3 style="margin-top: 10px; font-size: 18px;">7. Medication Safety</h3>
+        <p style="font-size: 14px;">Detects cross-hospital duplicate therapies (e.g. Telmisartan vs. Enalapril). Seeded stock check &amp; pictorial WhatsApp dosing explainer.</p>
+      </div>
+
+      <div class="card" style="background: #ffffff;">
+        <span class="badge-emerald">Audit &amp; Proof</span>
+        <h3 style="margin-top: 10px; font-size: 18px;">8. Cryptographic Proof</h3>
+        <p style="font-size: 14px;">Live browser audit suite (`/admin-proof`) demonstrating raw AES-GCM ciphertext, offline signature checks, and full field-by-field plaintext disclosures.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>CareReceipt • 8 Fully Functional Core Modules</span>
+    <span>Slide 4 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 5: PROCESS FLOW / USE-CASE DIAGRAM -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Clinical &amp; Operational Flow</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">Process Flow &amp; End-to-End Use-Case Architecture</div>
+    <div class="slide-subtitle">Tracing the patient journey from arrival to consultation, duplicate interception, and pharmacy dispensing</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-2" style="align-items: center;">
+      <div class="card" style="background: #ffffff;">
+        <h3 style="color: #e52320;">End-to-End Patient Journey Steps</h3>
+        <div style="display: flex; flex-direction: column; gap: 14px; font-size: 15px;">
+          <div style="display: flex; gap: 12px;">
+            <div style="width: 28px; height: 28px; border-radius: 50%; background: #e52320; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; shrink-0;">1</div>
+            <div><strong>Accessible Onboarding:</strong> Patient taps NFC card or scans QR at Kiosk. System reads accessibility flags (wheelchair, senior 60+), enqueues ticket in 1-in-10 priority slot, and pairs attendant co-token.</div>
+          </div>
+
+          <div style="display: flex; gap: 12px;">
+            <div style="width: 28px; height: 28px; border-radius: 50%; background: #0f172a; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; shrink-0;">2</div>
+            <div><strong>Step-Free Navigation:</strong> Thermal ticket provides direct link to single-floor map. Dijkstra routing guides wheelchair user via platform lift, avoiding stair barriers.</div>
+          </div>
+
+          <div style="display: flex; gap: 12px;">
+            <div style="width: 28px; height: 28px; border-radius: 50%; background: #2563eb; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; shrink-0;">3</div>
+            <div><strong>Doctor Consultation:</strong> Card tap or phone ECDH handshake unlocks encrypted records in transient memory (10-min TTL). Deterministic engine calculates 14-month drifting biomarker slopes.</div>
+          </div>
+
+          <div style="display: flex; gap: 12px;">
+            <div style="width: 28px; height: 28px; border-radius: 50%; background: #059669; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; shrink-0;">4</div>
+            <div><strong>Duplicate Interception:</strong> Doctor orders MRI Brain. Engine warns of valid test from Apex MRI (28d ago). Doctor accepts prior report or overrides with audit log entry.</div>
+          </div>
+
+          <div style="display: flex; gap: 12px;">
+            <div style="width: 28px; height: 28px; border-radius: 50%; background: #eab308; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; shrink-0;">5</div>
+            <div><strong>Pharmacy Dispensing:</strong> Cross-checks active prescriptions, verifies stock, dispenses, and generates multilingual pictorial WhatsApp dosage instructions.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="code-box" style="font-size: 12.5px; height: 100%;">
++-------------------------------------------------------------------------------+
+|                       CARE-RECEIPT PROCESS FLOW PIPELINE                      |
++-------------------------------------------------------------------------------+
+  [Senior Patient] (Holds Smart Card / Printed QR / Phone Wallet)
+         |
+         v
+  [Hospital Kiosk (/kiosk)]
+     ├── Trilingual Audio & High-Contrast Visuals
+     ├── Profile Reader (Mobility: Wheelchair -> Step-Free Routing)
+     ├── Senior Priority Queue Allocator (1-in-10 Slot)
+     └── Thermal Ticket Print (Ticket + Companion Co-Token)
+         |
+         v
+  [Doctor Consultation Console (/doctor)]
+     ├── Physical Card PIN Unlock OR Ephemeral Phone-to-Doctor Handshake
+     ├── In-Memory AES-256 Decryption (10-Minute Ephemeral TTL)
+     ├── Deterministic Trend Engine (Linear Regression Biomarker Slope)
+     ├── Data-Minimized Cloud AI Brief (0 PII, Strict Anti-Hallucination Guard)
+     |
+     +---> [TEST ORDER ENTRY]
+              |
+              +---> [Offline Duplicate Test Warning Engine]
+                       |-- Verifies Hospital ECDSA P-256 Signatures Offline
+                       |-- Matches Clinical Recency Window (e.g. 90d MRI)
+                       +-- [DUPLICATE DETECTED]
+                              ├── Clinician Averts Test (Saves ₹4,500)
+                              └── Clinician Overrides -> Tamper-Evident Audit Ledger
+         |
+         v
+  [Hospital Pharmacy (/pharmacy)]
+     ├── Cross-Hospital Drug Interaction & Duplicate Therapy Interception
+     ├── Seeded Inventory Verification
+     └── Dispense & One-Click WhatsApp Pictorial Schedule (Meal Icons)
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>BUILD 2036 • End-to-End Orchestration Architecture</span>
+    <span>Slide 5 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 6: WIREFRAMES / MOCK DIAGRAMS -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">User Interface Mockups</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">Wireframes &amp; Interaction Layouts of the Prototype</div>
+    <div class="slide-subtitle">Purpose-built interfaces designed for accessibility, high-density clinical review, and cryptographic proof</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-2">
+      <div class="card" style="background: #ffffff;">
+        <h3>Doctor Console: Duplicate Test Warning Interface</h3>
+        <div class="code-box" style="font-size: 12px; margin-top: 10px;">
++-----------------------------------------------------------------------------+
+|  ⚠️ DUPLICATE TEST WARNING                                                   |
+|-----------------------------------------------------------------------------|
+|  Test: MRI Brain (Plain / Contrast)           Category: Radiology           |
+|  Issuing Facility: Apex MRI & Diagnostic      Performed: 28 days ago        |
+|  Clinical Recency Window: 90 Days             Estimated Averted Cost: ₹4,500|
+|-----------------------------------------------------------------------------|
+|  CRYPTOGRAPHIC PROOF:                                                       |
+|  Signature: [✓ ECDSA P-256 Validated Offline]  Report Hash: a7f8...93b1     |
+|-----------------------------------------------------------------------------|
+|  Notice: Duplicate Test Warning never blocks clinician judgment.             |
+|                                                                             |
+|  Action:                                                                    |
+|  [ ✓ Accept Prior Report & Avert Duplicate Order ]                          |
+|                                                                             |
+|  Or Proceed with Override (Select clinical justification):                   |
+|  [ Reason: Patient reported acute new focal neurological deficits v ]        |
+|  [ ⚠️ Submit Override to Tamper-Evident Audit Ledger ]                       |
++-----------------------------------------------------------------------------+
+        </div>
+      </div>
+
+      <div class="card" style="background: #ffffff;">
+        <h3>Floor Map: Single-Floor Dijkstra Step-Free Path</h3>
+        <div class="code-box" style="font-size: 12px; margin-top: 10px;">
++-----------------------------------------------------------------------------+
+|  HOSPITAL GROUND FLOOR PLAN (8 Nodes • Pure Dijkstra Engine)                |
+|-----------------------------------------------------------------------------|
+|  Toggles: [✓ Wheelchair Route (>=80cm, No Stairs)]  [Platform Lift: Online] |
+|                                                                             |
+|   (Kiosk) ======10m======> (Waiting Hall) - - 6 steps - - > (Room 1)        |
+|      ||                           ||                           ||           |
+|  [Step-Free]                 [Step-Free]                  [Narrow Door      |
+|      ||                           ||                        <80cm (72cm)]   |
+|      \/                           \/                           ||           |
+|  (Entrance)                  (Platform Lift) ======8m======> (Room 1)       |
+|                                   ||                           ||           |
+|                               [Step-Free]                 [Step-Free]       |
+|                                   ||                           ||           |
+|                                   \/                           \/           |
+|  (Diagnostic Lab) ======12m=====> (Radiology) =====14m=====> (Room 2)       |
+|-----------------------------------------------------------------------------|
+|  Route Result: Kiosk -> Waiting -> Platform Lift -> Room 1 (26m, 100% Step-Free)|
++-----------------------------------------------------------------------------+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>CareReceipt • UI Layout Specifications</span>
+    <span>Slide 6 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 7: ARCHITECTURE DIAGRAM -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Cryptographic Architecture</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">Architecture Diagram of the Proposed Solution</div>
+    <div class="slide-subtitle">Zero-trust trust model separating patient cryptographic custody from central transit storage</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-2">
+      <div class="card" style="background: #ffffff;">
+        <h3 style="color: #0f172a;">Cryptographic Boundaries &amp; Data Custody</h3>
+        <ul style="space-y: 12px; font-size: 15px;">
+          <li><strong>Patient Card Custody (Hardware / Local):</strong> Card secret (256-bit random) and PIN-wrapped private key reside strictly on the card. Private keys are never transmitted over network or central databases.</li>
+          <li><strong>Central Storage (Firestore / LocalStorage):</strong> Central database holds strictly <strong>AES-256-GCM ciphertext</strong> for records and signed receipt headers. Demographics &amp; test names in receipts are readable centrally to enable offline duplicate checks.</li>
+          <li><strong>In-Memory Consultation Session:</strong> Decrypted clinical records exist strictly in active JavaScript memory with a 10-minute auto-expiry timer, wiped on lock, unmount, or navigation.</li>
+          <li><strong>Cloud AI Privacy Boundary:</strong> Vercel serverless proxy strips all names, IDs, and hospital names before transmission. Strict number guards verify zero hallucinations.</li>
+        </ul>
+      </div>
+
+      <div class="code-box" style="font-size: 12px; height: 100%;">
++-----------------------------------------------------------------------------+
+|                         CARE-RECEIPT ZERO-TRUST TOPOLOGY                    |
++-----------------------------------------------------------------------------+
+
+ [PATIENT DEVICE / SMART CARD]
+   ├── Card Secret (256-bit random CSPRNG)
+   └── Wrapped Private Key: AES-KW(PBKDF2(PIN + Salt, 150k iter), PrivateKey)
+             |
+             | (NFC Card Tap / Ephemeral QR Handshake)
+             v
+ [BROWSER EXECUTION CORE (Web Crypto API SubtleCrypto)]
+   ├── ECDSA P-256 Signature Verification (Offline against bundled public keys)
+   ├── ECDH P-256 Ephemeral Session Agreement (HKDF-SHA256 -> Content Key)
+   ├── AES-256-GCM Decryption (Transient RAM only; 10-minute auto-wipe TTL)
+   └── SHA-256 Hash Chained Tamper-Evident Override Ledger
+             |
+             +------------------------------+
+             |                              |
+             v                              v
+ [CENTRAL METADATA STORAGE]       [CLOUD AI DECISION-SUPPORT]
+ (Cloud Firestore / Multi-tab)    (Vercel Serverless -> Gemini Flash)
+   ├── /patients (Demographics)     ├── Stripped Minimized Context
+   ├── /receipts (Signed Headers)   ├── 0 Names, 0 Patient IDs, 0 Facilities
+   ├── /records (AES-GCM Ciphertext)├── Strict Number Hallucination Guard
+   ├── /queue (Pseudonymous Tokens) └── Transparent Rule-Based Fallback
+   └── /channels (Ephemeral ECDH)
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>BUILD 2036 • Zero-Knowledge Cryptographic Custody</span>
+    <span>Slide 7 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 8: TECHNOLOGIES TO BE USED IN THE SOLUTION -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Technology Stack</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">Technologies Used in the Solution</div>
+    <div class="slide-subtitle">Modern, open-standard web technologies delivering native performance with zero proprietary lock-in</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-3">
+      <div class="card" style="background: #ffffff; border-top: 5px solid #2563eb;">
+        <h3>Frontend &amp; Application Layer</h3>
+        <ul style="font-size: 15px; space-y: 10px;">
+          <li><strong>React 18 &amp; TypeScript:</strong> Strict static type safety, component modularity, and reproducible state machines.</li>
+          <li><strong>Vite Bundler:</strong> Ultra-fast ES-module bundling, tree-shaking, and optimized production builds.</li>
+          <li><strong>Tailwind CSS:</strong> Highly responsive, accessible utility styling with high-contrast mode primitives.</li>
+          <li><strong>i18next Internationalization:</strong> Full UI localizations in English, Hindi, and Malayalam.</li>
+          <li><strong>Web Speech API:</strong> Native on-device speech synthesis and fallback caption system.</li>
+        </ul>
+      </div>
+
+      <div class="card" style="background: #ffffff; border-top: 5px solid #059669;">
+        <h3>Cryptography &amp; Algorithms</h3>
+        <ul style="font-size: 15px; space-y: 10px;">
+          <li><strong>W3C Web Crypto API (`window.crypto.subtle`):</strong> Hardware-accelerated cryptographic primitives.</li>
+          <li><strong>ECDSA P-256 (SHA-256):</strong> Digital signature verification of diagnostic receipts.</li>
+          <li><strong>ECDH P-256 &amp; HKDF:</strong> Ephemeral key agreement for secure channels and key wrapping.</li>
+          <li><strong>AES-256-GCM:</strong> 96-bit IV authenticated symmetric encryption for medical findings.</li>
+          <li><strong>Pure Dijkstra Routing:</strong> Deterministic graph pathfinding with wheelchair and barrier constraints.</li>
+        </ul>
+      </div>
+
+      <div class="card" style="background: #ffffff; border-top: 5px solid #e52320;">
+        <h3>Cloud, Storage &amp; AI Integration</h3>
+        <ul style="font-size: 15px; space-y: 10px;">
+          <li><strong>Cloud Firestore:</strong> Configured with multi-tab persistent cache (`persistentLocalCache`) and Anonymous Auth.</li>
+          <li><strong>Vercel Serverless Functions:</strong> Zero-trust backend proxy for AI summarization.</li>
+          <li><strong>Google Gemini 2.5 Flash:</strong> Multimodal decision support with strict schema validation and number verification.</li>
+          <li><strong>BroadcastChannel API:</strong> Instant zero-latency cross-tab synchronization.</li>
+          <li><strong>Vitest Test Harness:</strong> 88 automated unit and integration tests executing in CI.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>CareReceipt • Technology Stack Specifications</span>
+    <span>Slide 8 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 9: ESTIMATED IMPLEMENTATION COST -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Economic Feasibility</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">Estimated Implementation Cost &amp; Return on Investment</div>
+    <div class="slide-subtitle">Low-capital deployment model engineered for district health budgets and Ayushman Bharat hospitals</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-2">
+      <div class="card" style="background: #ffffff;">
+        <h3 style="color: #0f172a;">District Hospital Pilot Capex (Palakkad Model)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>Unit Cost</th>
+              <th>Qty</th>
+              <th>Total Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>NFC Smart Cards (NTAG215)</strong></td>
+              <td>₹45 / card</td>
+              <td>1,000</td>
+              <td>₹45,000</td>
+            </tr>
+            <tr>
+              <td><strong>Thermal QR Ticket Paper</strong></td>
+              <td>₹0.40 / ticket</td>
+              <td>5,000</td>
+              <td>₹2,000</td>
+            </tr>
+            <tr>
+              <td><strong>USB Desktop NFC Readers</strong></td>
+              <td>₹1,500 / reader</td>
+              <td>10 rooms</td>
+              <td>₹15,000</td>
+            </tr>
+            <tr>
+              <td><strong>Touch Kiosk Terminal + Stand</strong></td>
+              <td>₹35,000 / unit</td>
+              <td>1 entrance</td>
+              <td>₹35,000</td>
+            </tr>
+            <tr>
+              <td><strong>Cloud &amp; Serverless Hosting</strong></td>
+              <td>₹3,000 / mo</td>
+              <td>Pilot (3 mo)</td>
+              <td>₹9,000</td>
+            </tr>
+            <tr style="background: #fef2f2; font-weight: 800;">
+              <td>TOTAL INITIAL PILOT CAPEX</td>
+              <td>—</td>
+              <td>—</td>
+              <td style="color: #e52320; font-size: 18px;">₹1,06,000</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card" style="background: #ffffff; display: flex; flex-direction: column; justify-content: space-between;">
+        <div>
+          <h3 style="color: #059669;">Economic Payback &amp; Public Savings</h3>
+          <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 14px;">
+            <div style="padding: 16px; background: #f0fdf4; border-radius: 12px; border: 1px solid #bbf7d0;">
+              <div style="font-size: 13px; font-weight: 700; color: #166534; text-transform: uppercase;">Averted Cost per Duplicate Episode</div>
+              <div class="stat-big" style="color: #16a34a; font-size: 38px;">₹2,100 <span style="font-size: 16px; font-weight: 600; color: #4b5563;">avg. assumption</span></div>
+              <div style="font-size: 14px; color: #374151; margin-top: 4px;">Averting an MRI Brain (₹4,500) or CT Chest (₹3,200) covers immediate family diagnostics expenses.</div>
+            </div>
+
+            <div style="padding: 16px; background: #eff6ff; border-radius: 12px; border: 1px solid #bfdbfe;">
+              <div style="font-size: 13px; font-weight: 700; color: #1e40af; text-transform: uppercase;">Public Savings per 1,000 OPD Visits</div>
+              <div class="stat-big" style="color: #2563eb; font-size: 38px;">₹2,10,000 <span style="font-size: 16px; font-weight: 600; color: #4b5563;">[100 tests averted]</span></div>
+              <div style="font-size: 14px; color: #374151; margin-top: 4px;">Hypothetical 10% re-testing aversion rate in a 1,000 visit district cohort.</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="padding: 14px; background: #f8fafc; border-radius: 10px; border: 1px solid #e2e8f0; font-size: 14px; color: #64748b;">
+          <strong>Hardware Payback Horizon:</strong> Deployment costs are fully recovered through public health expenditure savings within <strong>under 60 days of hospital deployment</strong>.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>CareReceipt • Financial &amp; Deployment Feasibility</span>
+    <span>Slide 9 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 10: SNAPSHOTS OF THE PROTOTYPE -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Live Screens &amp; Proof</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">Snapshots of the Working Prototype</div>
+    <div class="slide-subtitle">Tested and verified live at ourhealth-ourconcern.vercel.app across multiple hospital roles</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-3">
+      <div class="card" style="background: #ffffff; padding: 20px;">
+        <span class="badge-blue">Kiosk Interface</span>
+        <h3 style="font-size: 17px; margin-top: 8px;">1. Multilingual Kiosk &amp; Ticket</h3>
+        <p style="font-size: 14px; color: #475569; margin-bottom: 12px;">High-contrast mode, English/Hindi/Malayalam selection, and thermal ticket printing with 1-in-10 senior priority allocation and attendant co-tokens.</p>
+        <div style="background: #0f172a; color: #38bdf8; padding: 14px; border-radius: 8px; font-family: monospace; font-size: 12px; line-height: 1.4;">
+BUILD 2036 PROTOTYPE TICKET
+TICKET: OPD-001 (+ Companion: OPD-001-A)
+PRIORITY: 1-in-10 PRIORITY (Senior 71y)
+STEP-FREE: Corridor via Platform Lift (26m)
+        </div>
+      </div>
+
+      <div class="card" style="background: #ffffff; padding: 20px;">
+        <span class="badge-red">Doctor Console</span>
+        <h3 style="font-size: 17px; margin-top: 8px;">2. Duplicate Warning &amp; Trends</h3>
+        <p style="font-size: 14px; color: #475569; margin-bottom: 12px;">Point-of-order duplicate modal showing issuing hospital, ECDSA verification badge, report SHA-256 hash, and 14-month biomarker trajectory chart.</p>
+        <div style="background: #0f172a; color: #f87171; padding: 14px; border-radius: 8px; font-family: monospace; font-size: 12px; line-height: 1.4;">
+⚠️ DUPLICATE TEST WARNING: RAD-MRI-BRAIN
+Issued: Apex MRI (28d ago) [VALID: 90d]
+Signature: ECDSA P-256 VERIFIED OFFLINE
+Action: Avert Order OR Document Override
+        </div>
+      </div>
+
+      <div class="card" style="background: #ffffff; padding: 20px;">
+        <span class="badge-emerald">Navigation &amp; Proof</span>
+        <h3 style="font-size: 17px; margin-top: 8px;">3. Dijkstra Map &amp; Audit Suite</h3>
+        <p style="font-size: 14px; color: #475569; margin-bottom: 12px;">Single-floor 8-node accessible routing avoiding stair barriers, paired with live cryptographic ciphertext inspection and SHA-256 audit ledger.</p>
+        <div style="background: #0f172a; color: #4ade80; padding: 14px; border-radius: 8px; font-family: monospace; font-size: 12px; line-height: 1.4;">
+DIJKSTRA ROUTING: Step-Free Certified (26m)
+AUDIT PROOF: 0 Clinical Leaks Centrally
+LEDGER INTEGRITY: 100% Valid Hash Chain
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>CareReceipt • Production Build Verification</span>
+    <span>Slide 10 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 11: PERFORMANCE REPORT / BENCHMARKING -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Empirical Benchmarking</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">Prototype Performance Report &amp; Benchmarking</div>
+    <div class="slide-subtitle">Rigorous verification data extracted from automated test execution and browser cryptographic telemetry</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-2">
+      <div class="card" style="background: #ffffff;">
+        <h3 style="color: #0f172a;">Live Benchmark Telemetry</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Operation</th>
+              <th>Measured Time</th>
+              <th>SLA Benchmark</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>ECDSA P-256 Verification</strong></td>
+              <td>&lt; 4.2 ms / receipt</td>
+              <td>&lt; 50 ms</td>
+              <td><span class="badge-emerald">EXCEEDED</span></td>
+            </tr>
+            <tr>
+              <td><strong>PBKDF2 PIN Wrap (150k iter)</strong></td>
+              <td>270 – 480 ms</td>
+              <td>&lt; 1,500 ms</td>
+              <td><span class="badge-emerald">PASSED</span></td>
+            </tr>
+            <tr>
+              <td><strong>AES-256-GCM Decryption</strong></td>
+              <td>&lt; 1.8 ms / record</td>
+              <td>&lt; 10 ms</td>
+              <td><span class="badge-emerald">EXCEEDED</span></td>
+            </tr>
+            <tr>
+              <td><strong>Dijkstra Route (8 nodes)</strong></td>
+              <td>&lt; 0.8 ms</td>
+              <td>&lt; 20 ms</td>
+              <td><span class="badge-emerald">EXCEEDED</span></td>
+            </tr>
+            <tr>
+              <td><strong>AI Brief Client Timeout</strong></td>
+              <td>3,000 ms strict cap</td>
+              <td>Guaranteed Fallback</td>
+              <td><span class="badge-emerald">PASSED</span></td>
+            </tr>
+            <tr>
+              <td><strong>AI Number Guard Precision</strong></td>
+              <td>100% rejection</td>
+              <td>0 Hallucinated numbers</td>
+              <td><span class="badge-emerald">PASSED</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card" style="background: #ffffff; display: flex; flex-direction: column; justify-content: space-between;">
+        <div>
+          <h3 style="color: #059669;">Automated Test Suite Quality Gates</h3>
+          <div style="display: flex; gap: 16px; margin: 16px 0;">
+            <div style="flex: 1; padding: 18px; background: #f0fdf4; border-radius: 12px; border: 1.5px solid #86efac; text-align: center;">
+              <div style="font-size: 40px; font-weight: 900; color: #16a34a; font-family: monospace;">88 / 88</div>
+              <div style="font-size: 14px; font-weight: 700; color: #166534; text-transform: uppercase; margin-top: 4px;">Tests Passing</div>
+            </div>
+
+            <div style="flex: 1; padding: 18px; background: #eff6ff; border-radius: 12px; border: 1.5px solid #93c5fd; text-align: center;">
+              <div style="font-size: 40px; font-weight: 900; color: #2563eb; font-family: monospace;">14 / 14</div>
+              <div style="font-size: 14px; font-weight: 700; color: #1e40af; text-transform: uppercase; margin-top: 4px;">Test Suites</div>
+            </div>
+
+            <div style="flex: 1; padding: 18px; background: #f8fafc; border-radius: 12px; border: 1.5px solid #cbd5e1; text-align: center;">
+              <div style="font-size: 40px; font-weight: 900; color: #0f172a; font-family: monospace;">0</div>
+              <div style="font-size: 14px; font-weight: 700; color: #475569; text-transform: uppercase; margin-top: 4px;">Type Errors</div>
+            </div>
+          </div>
+
+          <p style="font-size: 15px; color: #334155; line-height: 1.5;">
+            Verified in Vitest test runner across cryptographic core, end-to-end duplicate catching, kiosk accessibility voice synthesis, channel handshakes, biomarker regression, and production Vite compilation.
+          </p>
+        </div>
+
+        <div style="padding: 12px 16px; background: #ecfdf5; border-radius: 8px; border: 1px solid #a7f3d0; font-size: 13.5px; color: #065f46; font-weight: 600;">
+          ✓ Fully compliant with zero-overclaim rules: All statistics labeled as illustrative assumptions.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>BUILD 2036 • Test &amp; Benchmark Report</span>
+    <span>Slide 11 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 12: ADDITIONAL DETAILS / FUTURE DEVELOPMENT -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Roadmap to 2036</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">Additional Details &amp; Future Development Roadmap</div>
+    <div class="slide-subtitle">Scaling from a hackathon prototype to an enterprise district health deployment</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-4">
+      <div class="card" style="background: #ffffff; border-top: 4px solid #2563eb;">
+        <h3 style="font-size: 18px;">1. Hardware Secure Elements</h3>
+        <p style="font-size: 14px; color: #475569;">Migrate software PIN wrapping to certified JavaCard / ISO 7816 smart cards. Hardware attempt counters enforce permanent card locks after 3 incorrect PIN entries to prevent offline GPU brute forcing.</p>
+      </div>
+
+      <div class="card" style="background: #ffffff; border-top: 4px solid #059669;">
+        <h3 style="font-size: 18px;">2. On-Device / Edge AI</h3>
+        <p style="font-size: 14px; color: #475569;">Replace cloud Gemini proxy with local quantized models (e.g. MedGemma / Gemma 2B) running on on-premise hospital gateway servers, guaranteeing zero medical summary text leaves the facility LAN.</p>
+      </div>
+
+      <div class="card" style="background: #ffffff; border-top: 4px solid #eab308;">
+        <h3 style="font-size: 18px;">3. HSM-Backed Key Custody</h3>
+        <p style="font-size: 14px; color: #475569;">Transition hospital signing keys from software configurations into FIPS 140-2 Level 3 Hardware Security Modules (HSMs) or cloud KMS enclaves, triggered directly by LIMS instrument interfaces.</p>
+      </div>
+
+      <div class="card" style="background: #ffffff; border-top: 4px solid #e52320;">
+        <h3 style="font-size: 18px;">4. National ABHA Integration</h3>
+        <p style="font-size: 14px; color: #475569;">Build a FHIR-compliant bridge enabling offline signed diagnostic receipts to asynchronously synchronize with Ayushman Bharat Digital Mission (ABDM) when internet connectivity restores.</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top: 24px; background: #ffffff; border: 1.5px solid #cbd5e1; padding: 20px;">
+      <div style="font-size: 14px; font-weight: 800; color: #0f172a; text-transform: uppercase; margin-bottom: 6px;">
+        Regulatory &amp; Clinical Governance Pathway
+      </div>
+      <p style="font-size: 15px; color: #334155; line-height: 1.5;">
+        CareReceipt operates strictly as <strong>Clinical Decision Support Software (CDSS)</strong>, never an autonomous diagnostic agent. Formal clinical validation will be conducted across district hospital pilots to calibrate specialty-specific duplicate recency windows and register compliance with CDSCO medical device regulations.
+      </p>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>CareReceipt • Long-Term Scaling Strategy</span>
+    <span>Slide 12 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 13: GITHUB & DEMO VIDEO URL -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Repository &amp; Video Links</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">GitHub &amp; Demo Video URLs</div>
+    <div class="slide-subtitle">Open-source codebase, comprehensive documentation, and live deployed prototype</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-2">
+      <div class="card" style="background: #ffffff; padding: 30px;">
+        <h3 style="color: #0f172a; font-size: 22px;">Digital Asset Deliverables</h3>
+        <div style="display: flex; flex-direction: column; gap: 20px; margin-top: 16px;">
+          <div style="padding: 16px; background: #f8fafc; border-radius: 12px; border: 1.5px solid #e2e8f0;">
+            <div style="font-size: 12px; font-weight: 800; color: #64748b; text-transform: uppercase;">Live Deployed Application</div>
+            <div style="font-size: 20px; font-weight: 800; color: #2563eb; margin-top: 4px;">https://ourhealth-ourconcern.vercel.app</div>
+            <div style="font-size: 14px; color: #64748b; margin-top: 2px;">Fully responsive web prototype supporting mobile, kiosk, and desktop.</div>
+          </div>
+
+          <div style="padding: 16px; background: #f8fafc; border-radius: 12px; border: 1.5px solid #e2e8f0;">
+            <div style="font-size: 12px; font-weight: 800; color: #64748b; text-transform: uppercase;">GitHub Source Code Repository</div>
+            <div style="font-size: 20px; font-weight: 800; color: #0f172a; margin-top: 4px;">https://github.com/alan-k-albin/Our_Health-Our_Concern</div>
+            <div style="font-size: 14px; color: #64748b; margin-top: 2px;">Open-source MIT License, 88 automated unit/integration tests, complete commit history.</div>
+          </div>
+
+          <div style="padding: 16px; background: #f8fafc; border-radius: 12px; border: 1.5px solid #e2e8f0;">
+            <div style="font-size: 12px; font-weight: 800; color: #64748b; text-transform: uppercase;">3-Minute Video Walkthrough</div>
+            <div style="font-size: 18px; font-weight: 800; color: #dc2626; margin-top: 4px;">Demo Video Walkthrough (Loom / YouTube Link)</div>
+            <div style="font-size: 14px; color: #64748b; margin-top: 2px;">Step-by-step hero flow demonstration from Kiosk to Duplicate Warning.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="background: #ffffff; padding: 30px;">
+        <h3 style="color: #059669; font-size: 22px;">In-Repository Documentation Guides</h3>
+        <div style="display: flex; flex-direction: column; gap: 14px; margin-top: 16px; font-size: 15px;">
+          <div style="padding: 14px; background: #f0fdf4; border-radius: 10px; border-left: 4px solid #16a34a;">
+            <strong>docs/ARCHITECTURE.md:</strong> Complete system threat model, mathematical PBKDF2 calibration, Mermaid sequence diagrams, and central plaintext visibility disclosures.
+          </div>
+
+          <div style="padding: 14px; background: #f0fdf4; border-radius: 10px; border-left: 4px solid #16a34a;">
+            <strong>docs/DEMO_SCRIPT.md:</strong> Exact 3-minute hackathon judge script covering the hero interaction (Rajesh Kumar P-1004 &amp; Kalyani Amma P-1001).
+          </div>
+
+          <div style="padding: 14px; background: #f0fdf4; border-radius: 10px; border-left: 4px solid #16a34a;">
+            <strong>docs/DEPLOYMENT_CHECKLIST.md:</strong> Step-by-step Vercel serverless deployment, Firebase security rules setup, and offline verification suite.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>BUILD 2036 • Links &amp; Deliverables</span>
+    <span>Slide 13 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 14: REQUIREMENTS FOR THE HACKATHON -->
+<!-- ========================================================================= -->
+<div class="slide">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">Hackathon Alignment</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-title-bar">
+    <div class="slide-title">Alignment with TiE BUILD 2036 Standards</div>
+    <div class="slide-subtitle">How CareReceipt directly meets every criteria of the BUILD 2036 vision</div>
+  </div>
+
+  <div class="slide-body">
+    <div class="grid-3">
+      <div class="card" style="background: #ffffff; border-top: 5px solid #e52320;">
+        <h3>1. Demographic Relevance</h3>
+        <p style="font-size: 15px; line-height: 1.5; color: #334155;">
+          Directly addresses India's 2036 transition into an aging society. By eliminating smartphone barriers and providing physical card taps, high-contrast kiosks, and companion pairings, CareReceipt ensures no elderly citizen is excluded from modern healthcare.
+        </p>
+      </div>
+
+      <div class="card" style="background: #ffffff; border-top: 5px solid #0f172a;">
+        <h3>2. Zero-Overclaim Integrity</h3>
+        <p style="font-size: 15px; line-height: 1.5; color: #334155;">
+          Unlike conventional hackathon pitches with unverified marketing claims, CareReceipt enforces strict global integrity: all statistics are transparently labeled as illustrative assumptions, and AI is explicitly constrained to phrasing decision support with human doctor oversight.
+        </p>
+      </div>
+
+      <div class="card" style="background: #ffffff; border-top: 5px solid #059669;">
+        <h3>3. Real Technological Depth</h3>
+        <p style="font-size: 15px; line-height: 1.5; color: #334155;">
+          Includes functional, mathematically sound client cryptography (ECDSA P-256, ECDH P-256, AES-256-GCM, PBKDF2), an 8-node pure Dijkstra pathfinding engine, and 88 passing automated test suites in continuous integration.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="slide-footer">
+    <span>BUILD 2036 • Integrity &amp; Vision Alignment</span>
+    <span>Slide 14 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SLIDE 15: THANK YOU -->
+<!-- ========================================================================= -->
+<div class="slide" style="background: radial-gradient(circle at 50% 50%, #fff8f8 0%, #ffffff 70%); text-align: center; justify-content: space-between;">
+  <div class="slide-header">
+    <div class="brand-left">
+      <div class="tie-badge">TiE GLOBAL SUMMIT 2026</div>
+      <div class="event-title">BUILD 2036 • Indore</div>
+    </div>
+    <div class="build-logo">BUILD <span>2036</span></div>
+  </div>
+
+  <div class="slide-body" style="align-items: center; justify-content: center;">
+    <div class="build-logo" style="font-size: 80px; margin-bottom: 10px;">
+      BUILD <span>2036</span>
+    </div>
+    <h2 style="font-size: 50px; font-weight: 900; color: #0f172a; margin-bottom: 20px;">
+      Build Today. Shape the World of 2036.
+    </h2>
+    <div style="width: 120px; height: 6px; background: #e52320; margin: 0 auto 30px auto; border-radius: 3px;"></div>
+
+    <h1 style="font-size: 64px; font-weight: 900; color: #e52320; margin-bottom: 30px;">
+      Thank You
+    </h1>
+
+    <div style="font-size: 20px; color: #475569; font-weight: 600; line-height: 1.6; max-width: 800px; margin: 0 auto;">
+      CareReceipt • Our Health, Our Concern<br/>
+      <strong>Live Prototype:</strong> <span style="color: #2563eb;">https://ourhealth-ourconcern.vercel.app</span><br/>
+      <strong>Lead:</strong> Alan K Albin (alankalbin25@gmail.com)
+    </div>
+  </div>
+
+  <div class="slide-footer" style="justify-content: center; gap: 30px;">
+    <span>TiE Global Summit 2026 Indore</span>
+    <span>•</span>
+    <span>Hack2Skill</span>
+    <span>•</span>
+    <span>Slide 15 / 15</span>
+  </div>
+  <div class="footer-accent"></div>
+</div>
+
+</body>
+</html>

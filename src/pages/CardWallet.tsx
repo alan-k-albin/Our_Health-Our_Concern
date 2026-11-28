@@ -935,10 +935,6 @@ export const CardWallet: React.FC = () => {
             <p className="text-xs text-slate-300 leading-relaxed">
               If the physical card is misplaced, the patient uses their printed one-time recovery code to re-key to a new card.
             </p>
-
-            <div className="text-[11px] text-amber-300/80 bg-amber-500/10 p-2.5 rounded-xl border border-amber-500/20">
-              <strong>Honest Threat Model:</strong> If card AND recovery code are both lost, data is mathematically unrecoverable.
-            </div>
           </div>
         </div>
       </div>

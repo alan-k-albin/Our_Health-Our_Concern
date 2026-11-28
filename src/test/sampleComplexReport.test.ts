@@ -28,26 +28,25 @@ describe('Doctor Sample Complex Report: Deterministic Logic & AI-Phrased Summary
     expect(findings.hba1c.uncontrolled).toBe(true);
   });
 
-  it('flags cross-hospital duplicate imaging tests and calculates exact cost averted', () => {
+  it('flags cross-hospital duplicate imaging tests with prior results available without invented prices', () => {
     // Brain MRI within 90 days (performed 24d ago at Aster Medcity)
     const mriDup = findings.duplicates.find((d) => d.testCode === 'RAD-MRI-BRAIN');
     expect(mriDup).toBeDefined();
     expect(mriDup?.daysAgo).toBe(24);
     expect(mriDup?.windowDays).toBe(90);
-    expect(mriDup?.costInr).toBe(7500);
 
     // Chest CT within 60 days (performed 18d ago at General Hospital Ernakulam)
     const ctDup = findings.duplicates.find((d) => d.testCode === 'RAD-CT-CHEST');
     expect(ctDup).toBeDefined();
     expect(ctDup?.daysAgo).toBe(18);
     expect(ctDup?.windowDays).toBe(60);
-    expect(ctDup?.costInr).toBe(4500);
 
-    // Total averted duplicate expenditure: ₹7,500 + ₹4,500 = ₹12,000
-    expect(findings.totalSavingsInr).toBe(12000);
+    // No rupee / price fields in deterministic duplicate findings
+    expect((mriDup as any)?.costInr).toBeUndefined();
+    expect((ctDup as any)?.costInr).toBeUndefined();
   });
 
-  it('guarantees AI summary text strictly phrases deterministic findings and contains no ungrounded numbers', () => {
+  it('guarantees AI summary text strictly phrases deterministic findings and contains no ungrounded numbers or rupee text', () => {
     const summary = findings.aiPhrasedSummary;
 
     // Must cite exact computed percentages and values
@@ -55,9 +54,15 @@ describe('Doctor Sample Complex Report: Deterministic Logic & AI-Phrased Summary
     expect(summary).toContain('+109.1%');
     expect(summary).toContain('72 to 32 mL/min');
     expect(summary).toContain('7.2% → 8.9%');
-    expect(summary).toContain('₹12,000');
     expect(summary).toContain('Stage 3b CKD');
     expect(summary).toContain('Brain MRI 24d ago');
     expect(summary).toContain('Chest CT 18d ago');
+
+    // Strictly NO rupee symbol or averted cost text
+    expect(summary).not.toContain('₹');
+    expect(summary).not.toContain('Averted');
+    expect(summary).not.toContain('averted');
+    expect(summary).not.toContain('blocked');
+    expect(summary).not.toContain('Blocked');
   });
 });

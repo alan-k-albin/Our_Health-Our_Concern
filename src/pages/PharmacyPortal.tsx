@@ -23,6 +23,7 @@ import { storageService } from '../services/storage';
 import { Prescription, Patient } from '../types';
 import { getDrugPurpose } from '../config/drugCatalogue';
 import { liveTraceService } from '../services/liveTrace';
+import { getApprovedPatientSummary } from '../services/patientSummary';
 
 type SupportedLang = 'en' | 'hi' | 'ml';
 
@@ -229,6 +230,21 @@ export const PharmacyPortal: React.FC = () => {
       text += `   🍽️ ${mealInstruction}\n`;
       text += `   ⏳ ${item.durationDays} ${loc.durationDays}\n\n`;
     });
+
+    const summary = getApprovedPatientSummary(selectedRx.patientId);
+    if (summary && summary.approvedByDoctor) {
+      const sLang = (activeLang === 'hi' || activeLang === 'ml') ? activeLang : 'en';
+      const s = summary[sLang];
+      const headerTitle = sLang === 'ml' ? 'ആരോഗ്യ സംഗ്രഹം' : sLang === 'hi' ? 'स्वास्थ्य सारांश' : 'PATIENT CARE SUMMARY';
+      const foundLabel = sLang === 'ml' ? 'കണ്ടെത്തിയത്' : sLang === 'hi' ? 'जांच निष्कर्ष' : 'Finding';
+      const stepsLabel = sLang === 'ml' ? 'തുടർനടപടികൾ' : sLang === 'hi' ? 'अगला कदम' : 'Next Steps';
+      const returnLabel = sLang === 'ml' ? 'വീണ്ടും വരേണ്ടത്' : sLang === 'hi' ? 'पुनः आगमन' : 'Follow-up';
+
+      text += `📋 *${headerTitle}:*\n`;
+      text += `• *${foundLabel}:* ${s.whatWasFound}\n`;
+      text += `• *${stepsLabel}:* ${s.nextSteps}\n`;
+      text += `• *${returnLabel}:* ${s.whenToReturn}\n\n`;
+    }
 
     text += `--------------------------------\n`;
     text += `_🔒 ${loc.footer}_\n`;

@@ -3,7 +3,7 @@ import { DUPLICATE_RULES } from '../config/duplicateRules';
 import { analyzeAllBiomarkerTrends } from './trendEngine';
 import { liveTraceService } from './liveTrace';
 
-const CLIENT_TIMEOUT_MS = 3000; // 3 seconds client-side timeout
+const CLIENT_TIMEOUT_MS = 7000; // 7 seconds client-side timeout
 
 /**
  * Notice required across UI and brief generation
@@ -310,7 +310,9 @@ export async function fetchClinicalBrief(
         errBody = await res.json();
       } catch {}
 
-      if (res.status === 502 || res.status === 404 || errBody?.reason === 'not_configured') {
+      if (errBody?.reason) {
+        fallbackReason = errBody.reason;
+      } else if (res.status === 502 || res.status === 404) {
         fallbackReason = 'not_configured';
       } else {
         fallbackReason = 'http_error';

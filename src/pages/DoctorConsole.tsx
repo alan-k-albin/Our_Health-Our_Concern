@@ -16,7 +16,6 @@ import {
   WifiOff, 
   Key, 
   Users, 
-  IndianRupee, 
   Zap, 
   Send,
   Eye,
@@ -52,6 +51,12 @@ import { SampleComplexReportCard } from '../components/reports/SampleComplexRepo
 import { analyzeAllBiomarkerTrends } from '../services/trendEngine';
 import { checkMedicationInteractions } from '../config/drugInteractions';
 import { liveTraceService } from '../services/liveTrace';
+import { 
+  generateDeterministicPatientSummary, 
+  saveApprovedPatientSummary, 
+  getApprovedPatientSummary, 
+  PatientSummary 
+} from '../services/patientSummary';
 import { 
   QueueItem, 
   Patient, 
@@ -114,6 +119,10 @@ export const DoctorConsole: React.FC = () => {
   const [aiBrief, setAiBrief] = useState<AIBriefResponse | null>(null);
   const [isBriefLoading, setIsBriefLoading] = useState<boolean>(false);
   const [briefSource, setBriefSource] = useState<'gemini' | 'fallback' | null>(null);
+
+  // Pre-translated Deterministic Patient Care Summary State
+  const [patientSummary, setPatientSummary] = useState<PatientSummary | null>(null);
+  const [selectedSummaryLang, setSelectedSummaryLang] = useState<'en' | 'hi' | 'ml'>('en');
 
   // Prescription Writer State
   const [prescriptions, setPrescriptions] = useState<PrescriptionItem[]>([]);
@@ -447,6 +456,32 @@ export const DoctorConsole: React.FC = () => {
     lockSession();
   };
 
+  // Synchronize deterministic multilingual patient summary when active patient or records change
+  useEffect(() => {
+    if (activePatient) {
+      const existing = getApprovedPatientSummary(activePatient.id);
+      if (existing) {
+        setPatientSummary(existing);
+      } else {
+        const generated = generateDeterministicPatientSummary(activePatient, decryptedRecords, receipts);
+        setPatientSummary(generated);
+      }
+    } else {
+      setPatientSummary(null);
+    }
+  }, [activePatient, decryptedRecords, receipts]);
+
+  const handleApprovePatientSummary = () => {
+    if (!patientSummary || !activePatient) return;
+    const approved: PatientSummary = {
+      ...patientSummary,
+      approvedByDoctor: true,
+      approvedAt: new Date().toISOString(),
+    };
+    setPatientSummary(approved);
+    saveApprovedPatientSummary(approved);
+  };
+
   // Call Next Patient (1-in-10 Priority Interleaving)
   const handleCallNextPatient = () => {
     const servedCount = queue.filter((q) => q.department === 'OPD' && q.status === 'completed').length;
@@ -676,24 +711,27 @@ export const DoctorConsole: React.FC = () => {
     setNoReceiptFoundNotice(true);
   };
 
-  // Cancel Duplicate Order (Hero Action: Saves patient money & radiation)
-  const handleCancelDuplicateOrder = () => {
+  // Use Prior Result (Hero Action: Doctor chooses prior result instead of repeating scan)
+  const handleUsePriorResult = () => {
     if (!duplicateWarning) return;
-    const costSaved = duplicateWarning.rule.estCostInr;
+    const testName = duplicateWarning.receipt.testName;
     const newCount = duplicatesAvertedCount + 1;
     setDuplicatesAvertedCount(newCount);
     localStorage.setItem('carereceipt_averted_duplicates_count', newCount.toString());
+    localStorage.setItem('carereceipt_prior_results_used_count', newCount.toString());
 
-    setOrderSuccessMsg(
-      t('doctor.orderCancelledSuccess', { saved: costSaved.toLocaleString() }) ||
-      `Duplicate order cancelled! Saved ₹${costSaved.toLocaleString()} for patient.`
-    );
+    setOrderSuccessMsg(`Prior result selected for ${testName}. Redundant test order avoided.`);
     setSelectedTestToOrder('');
     setDuplicateWarning(null);
     setNoReceiptFoundNotice(false);
   };
 
-  // Submit Order (Either clean order or override with clinical justification)
+  // Order new scan anyway (Ordering anyway must always work and must not require justification)
+  const handleOrderAnyway = () => {
+    handleConfirmOrder();
+  };
+
+  // Submit Order (Either clean order or clinician choice to order new scan)
   const handleConfirmOrder = async () => {
     if (!selectedTestToOrder || !activePatient) return;
     const rule = DUPLICATE_RULES[selectedTestToOrder];
@@ -701,18 +739,13 @@ export const DoctorConsole: React.FC = () => {
       ? (selectedTestToOrder.includes('CT') ? 'CT' : selectedTestToOrder.includes('MRI') ? 'MRI' : 'X-Ray') 
       : 'Lab';
 
-    // A2: Proceeding with duplicate override requires picking a reason; records into hash-chained append-only audit log
+    // If duplicate warning was shown, clinician decision is recorded in audit log without blocking
     if (duplicateWarning) {
-      if (!overrideReason) {
-        alert('Please select a clinical justification reason before proceeding with a duplicate test order.');
-        return;
-      }
-
       await recordDuplicateOverride({
         patientPublicId: activePatient.id,
         testCode: duplicateWarning.receipt.testCode,
         testName: duplicateWarning.receipt.testName,
-        reason: overrideReason,
+        reason: overrideReason || 'Clinician decision to order new scan',
         doctorName: 'Dr. Rajesh Pillai (Chief OPD Consultant)',
         hospitalId: 'HOSP-DIST-01',
         priorReceiptId: duplicateWarning.receipt.receiptId,
@@ -834,14 +867,6 @@ export const DoctorConsole: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* Duplicates Averted Metric */}
-          <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-center gap-1.5">
-            <IndianRupee className="w-4 h-4 text-amber-700" />
-            <span>
-              {t('doctor.duplicateAvertedCounter')}: <strong>{duplicatesAvertedCount}</strong>
-            </span>
-          </div>
-
           {/* Connection Status */}
           <div className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
             isConnected ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-700'
@@ -1212,13 +1237,13 @@ export const DoctorConsole: React.FC = () => {
                   className="flex-1 p-3 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 bg-white shadow-sm"
                 >
                   <option value="">-- {t('doctor.selectTestToOrder')} --</option>
-                  <option value="RAD-MRI-BRAIN">MRI Brain (Plain / Contrast) — ₹4,500 [90-day window]</option>
-                  <option value="RAD-CT-CHEST">HRCT Chest — ₹3,200 [60-day window]</option>
-                  <option value="RAD-XRAY-CHEST">Chest X-Ray PA View — ₹350 [14-day window]</option>
-                  <option value="RAD-USG-ABDOMEN">Ultrasound Whole Abdomen — ₹1,200 [30-day window]</option>
-                  <option value="LAB-HBA1C">Glycated Hemoglobin (HbA1c) — ₹550 [90-day window]</option>
-                  <option value="LAB-LIPID-PROFILE">Fasting Lipid Profile — ₹650 [90-day window]</option>
-                  <option value="LAB-CREATININE">Serum Creatinine & eGFR — ₹250 [30-day window]</option>
+                  <option value="RAD-MRI-BRAIN">MRI Brain (Plain / Contrast) [90-day window]</option>
+                  <option value="RAD-CT-CHEST">HRCT Chest [60-day window]</option>
+                  <option value="RAD-XRAY-CHEST">Chest X-Ray PA View [14-day window]</option>
+                  <option value="RAD-USG-ABDOMEN">Ultrasound Whole Abdomen [30-day window]</option>
+                  <option value="LAB-HBA1C">Glycated Hemoglobin (HbA1c) [90-day window]</option>
+                  <option value="LAB-LIPID-PROFILE">Fasting Lipid Profile [90-day window]</option>
+                  <option value="LAB-CREATININE">Serum Creatinine & eGFR [30-day window]</option>
                   <option value="LAB-HIV-ELISA">🔒 HIV 1 & 2 Antibody ELISA [Sensitive category]</option>
                   <option value="LAB-HBSAG-RAPID">🔒 Hepatitis B Surface Antigen [Sensitive category]</option>
                 </select>
@@ -1274,36 +1299,33 @@ export const DoctorConsole: React.FC = () => {
 
               {/* HERO DUPLICATE WARNING BANNER (Never blocks - warns prominently with prior decrypted report) */}
               {duplicateWarning && (
-                <div className="rounded-2xl p-6 bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-400 space-y-4 shadow-sm animate-pulse">
+                <div className="rounded-2xl p-6 bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-400 space-y-4 shadow-sm">
                   <div className="flex items-start gap-3">
                     <ShieldAlert className="w-7 h-7 text-amber-600 shrink-0 mt-0.5" />
                     <div className="space-y-1.5 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-900 text-xs font-black uppercase tracking-wider">
-                          {t('doctor.duplicateWarningHeader')}
+                        <span className="px-2.5 py-1 rounded bg-amber-200 text-amber-950 text-xs font-black uppercase tracking-wider">
+                          Possible duplicate - prior result available
                         </span>
                         {/* A2: Signature Verified Badge */}
                         <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1 border border-emerald-300">
                           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                           <span>Signature Verified (ECDSA P-256)</span>
                         </span>
-                        <span className="text-xs text-amber-800 font-bold">
-                          Averts unnecessary ₹{duplicateWarning.rule.estCostInr.toLocaleString()} repeat cost
-                        </span>
                       </div>
 
-                      {/* A2: Test, Issuing Hospital, Date, Days Ago */}
+                      {/* Facts only: Test, Issuing Hospital, Date, Days Ago */}
                       <p className="text-sm font-bold text-amber-950">
-                        Verified {duplicateWarning.receipt.testName} ({duplicateWarning.receipt.testCode}) was performed {duplicateWarning.daysAgo} days ago on {duplicateWarning.receipt.performedAt.slice(0, 10)} at {duplicateWarning.receipt.issuerHospitalName}.
+                        {duplicateWarning.receipt.testName} ({duplicateWarning.receipt.testCode}) was performed {duplicateWarning.daysAgo} days ago on {duplicateWarning.receipt.performedAt.slice(0, 10)} at {duplicateWarning.receipt.issuerHospitalName}.
                       </p>
 
-                      {/* A2: Report Hash */}
+                      {/* Report Hash */}
                       <div className="text-[11px] font-mono text-amber-900 bg-amber-100/80 px-2.5 py-1 rounded-md border border-amber-200 break-all">
                         Report SHA-256 Hash: <strong className="text-slate-900">{duplicateWarning.receipt.reportHash}</strong>
                       </div>
 
                       <p className="text-xs text-amber-800 pt-1">
-                        Routine repeat window for this test is <strong>{duplicateWarning.rule.recencyDays} days</strong>. {duplicateWarning.rule.clinicalNote}
+                        Routine repeat window for this test is <strong>{duplicateWarning.rule.recencyDays} days</strong>. System warns; clinician decides.
                       </p>
                     </div>
                   </div>
@@ -1317,7 +1339,7 @@ export const DoctorConsole: React.FC = () => {
                     >
                       <Eye className="w-3.5 h-3.5" />
                       <span>
-                        {showPriorFindingsInline ? 'Hide Prior Report Findings' : t('doctor.viewPriorReport')}
+                        {showPriorFindingsInline ? 'Hide Prior Report Findings' : 'View Prior Report Findings'}
                       </span>
                     </button>
 
@@ -1347,41 +1369,24 @@ export const DoctorConsole: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Actions: Cancel vs Proceed With Reason */}
+                  {/* Actions: Use prior result vs Order new scan anyway */}
                   <div className="border-t border-amber-200 pt-3 flex flex-wrap items-center justify-between gap-3">
-                    {/* Action 1: Cancel Duplicate Order */}
                     <button
                       type="button"
-                      onClick={handleCancelDuplicateOrder}
+                      onClick={handleUsePriorResult}
                       className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow flex items-center gap-1.5"
                     >
                       <Check className="w-4 h-4" />
-                      <span>{t('doctor.cancelDuplicateOrder')}</span>
+                      <span>Use prior result</span>
                     </button>
 
-                    {/* Action 2: Override Justification */}
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={overrideReason}
-                        onChange={(e) => setOverrideReason(e.target.value)}
-                        className="p-2 rounded-lg border border-amber-300 text-xs font-semibold bg-white text-slate-800"
-                      >
-                        <option value="">-- {t('doctor.reasonPrompt')} --</option>
-                        <option value="acute_change">{t('doctor.reasonAcuteChange')}</option>
-                        <option value="pre_op">{t('doctor.reasonPreOp')}</option>
-                        <option value="suboptimal">{t('doctor.reasonSuboptimal')}</option>
-                        <option value="progression">{t('doctor.reasonClinicalSuspicion')}</option>
-                      </select>
-
-                      <button
-                        type="button"
-                        disabled={!overrideReason}
-                        onClick={handleConfirmOrder}
-                        className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:bg-slate-200 text-white text-xs font-bold transition shadow-sm"
-                      >
-                        {t('doctor.proceedAnyway')}
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={handleOrderAnyway}
+                      className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow flex items-center gap-1.5"
+                    >
+                      <span>Order new scan anyway</span>
+                    </button>
                   </div>
                 </div>
               )}
@@ -1432,7 +1437,7 @@ export const DoctorConsole: React.FC = () => {
                     {/* Chronic conditions & Allergies */}
                     <div className="p-3 bg-white rounded-xl border border-purple-100 space-y-1.5">
                       <div className="font-bold text-purple-900">
-                        {t('doctor.chronicAndAllergies')}
+                        Chronic Conditions & Allergies
                       </div>
                       <ul className="list-disc list-inside space-y-1 text-slate-600">
                         {aiBrief.chronic_conditions_allergies.map((c, i) => (
@@ -1444,7 +1449,7 @@ export const DoctorConsole: React.FC = () => {
                     {/* Lab Trends */}
                     <div className="p-3 bg-white rounded-xl border border-purple-100 space-y-1.5">
                       <div className="font-bold text-purple-900">
-                        {t('doctor.labTrends')}
+                        Biomarker Trajectory & Lab Trends
                       </div>
                       <ul className="list-disc list-inside space-y-1 text-slate-600">
                         {aiBrief.lab_trends.map((l, i) => (
@@ -1456,7 +1461,7 @@ export const DoctorConsole: React.FC = () => {
                     {/* Recent Scans */}
                     <div className="p-3 bg-white rounded-xl border border-purple-100 space-y-1.5">
                       <div className="font-bold text-purple-900">
-                        {t('doctor.recentScans')}
+                        Recent Diagnostic Scans
                       </div>
                       <ul className="list-disc list-inside space-y-1 text-slate-600">
                         {aiBrief.recent_scans.map((s, i) => (
@@ -1466,12 +1471,14 @@ export const DoctorConsole: React.FC = () => {
                     </div>
                   </div>
 
-                  {aiBrief.explanation && (
-                    <div className="p-3 bg-white rounded-xl border border-purple-100 space-y-1 text-xs">
-                      <div className="font-bold text-purple-900">Clinical Narrative Explanation (Plain Language)</div>
-                      <p className="text-slate-700 leading-relaxed">{aiBrief.explanation}</p>
-                    </div>
-                  )}
+                  <div className="p-3 bg-white rounded-xl border border-purple-100 space-y-1 text-xs">
+                    <div className="font-bold text-purple-900">Clinical Narrative Explanation (Plain Language)</div>
+                    <p className="text-slate-700 leading-relaxed">
+                      {(!receipts?.length && !decryptedRecords?.length)
+                        ? 'No prior records on this card.'
+                        : (aiBrief.explanation || 'No prior records on this card.')}
+                    </p>
+                  </div>
 
                   {aiBrief.suggested_questions && aiBrief.suggested_questions.length > 0 && (
                     <div className="p-3 bg-white rounded-xl border border-purple-100 space-y-1 text-xs">
@@ -1483,20 +1490,122 @@ export const DoctorConsole: React.FC = () => {
                       </ul>
                     </div>
                   )}
-
-                  {/* Step 6: AI Status Line ("AI response used" or "Fallback used: <reason>") */}
-                  <div className="pt-2 border-t border-purple-200/70 flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-700">AI Engine Execution:</span>
-                    <span className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold ${
-                      aiBrief.status === 'AI response used'
-                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                        : 'bg-amber-100 text-amber-900 border border-amber-300'
-                    }`}>
-                      {aiBrief.status || (aiBrief.notice.includes('Rule-based') ? 'Fallback used: not_configured' : 'AI response used')}
-                    </span>
-                  </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* SECTION 3.5: Multilingual Patient Plain-Language Care Summary */}
+          {activePatient && patientSummary && (
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                    <Smartphone className="w-5 h-5 text-teal-600" />
+                    <span>Patient Plain-Language Care Summary</span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Deterministic instructions pre-translated in English, Hindi, and Malayalam. Doctor reviews and approves before card release.
+                  </p>
+                </div>
+
+                {/* Language Switcher Tabs */}
+                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSummaryLang('en')}
+                    className={`px-3 py-1.5 rounded-lg transition ${
+                      selectedSummaryLang === 'en'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    English
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSummaryLang('hi')}
+                    className={`px-3 py-1.5 rounded-lg transition ${
+                      selectedSummaryLang === 'hi'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    हिंदी (Hindi)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSummaryLang('ml')}
+                    className={`px-3 py-1.5 rounded-lg transition ${
+                      selectedSummaryLang === 'ml'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    മലയാളം (Malayalam)
+                  </button>
+                </div>
+              </div>
+
+              {/* Summary Content Cards */}
+              <div className="p-4 rounded-xl bg-teal-50/60 border border-teal-200 space-y-3 text-xs">
+                <div className="space-y-1">
+                  <span className="font-bold text-teal-950 uppercase tracking-wider text-[11px] block">
+                    1. What was found
+                  </span>
+                  <p className="text-slate-800 leading-relaxed bg-white p-3 rounded-lg border border-teal-100 font-medium">
+                    {patientSummary[selectedSummaryLang].whatWasFound}
+                  </p>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="font-bold text-teal-950 uppercase tracking-wider text-[11px] block">
+                    2. Next steps
+                  </span>
+                  <p className="text-slate-800 leading-relaxed bg-white p-3 rounded-lg border border-teal-100 font-medium">
+                    {patientSummary[selectedSummaryLang].nextSteps}
+                  </p>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="font-bold text-teal-950 uppercase tracking-wider text-[11px] block">
+                    3. When to return
+                  </span>
+                  <p className="text-slate-800 leading-relaxed bg-white p-3 rounded-lg border border-teal-100 font-medium">
+                    {patientSummary[selectedSummaryLang].whenToReturn}
+                  </p>
+                </div>
+              </div>
+
+              {/* Doctor Review & Approval Action */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <div className="text-xs text-slate-500">
+                  {patientSummary.approvedByDoctor ? (
+                    <span className="text-emerald-700 font-bold flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span>Approved by {patientSummary.doctorName} • Available on Virtual Health Card & WhatsApp</span>
+                    </span>
+                  ) : (
+                    <span>Review the pre-translated instructions above and click approve to release to patient card.</span>
+                  )}
+                </div>
+
+                {!patientSummary.approvedByDoctor ? (
+                  <button
+                    type="button"
+                    onClick={handleApprovePatientSummary}
+                    className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm transition flex items-center gap-1.5"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>Approve & Release to Patient Card</span>
+                  </button>
+                ) : (
+                  <span className="px-3.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 font-bold text-xs border border-emerald-300 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <span>Approved & Released</span>
+                  </span>
+                )}
+              </div>
             </div>
           )}
 

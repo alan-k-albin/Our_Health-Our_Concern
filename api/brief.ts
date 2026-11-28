@@ -35,12 +35,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // 2. Validate environment variables (server-side only)
-  const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  // Accepts both GEMINI_API_KEY and GOOGLE_API_KEY (standard AI Studio naming)
+  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  // Default to stable public gemini-2.0-flash if not specified
+  const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
 
   if (!apiKey) {
-    // Return generic 502, never leak server details or missing key state to attackers
-    return res.status(502).json({ error: 'Clinical brief service unavailable' });
+    console.warn('[api/brief] API key missing: GEMINI_API_KEY (or GOOGLE_API_KEY) is not set in environment.');
+    return res.status(502).json({ error: 'Clinical brief service unavailable', reason: 'not_configured' });
   }
 
   // 3. Validate request payload: JSON with single `text` field under 20 KB
@@ -115,13 +117,28 @@ CRITICAL CLINICAL & SECURITY RULES:
     clearTimeout(timeoutId);
 
     if (!response.ok) {
-      return res.status(502).json({ error: 'Clinical brief generation failed' });
+      const status = response.status;
+      let failureReason = 'http_error';
+      if (status === 401 || status === 403) {
+        failureReason = 'invalid_key';
+        console.error(`[api/brief] Gemini API authentication failed (HTTP ${status}): API key is invalid or unauthorized.`);
+      } else if (status === 404) {
+        failureReason = 'model_error';
+        console.error(`[api/brief] Gemini API model error (HTTP 404): Model "${model}" not found or unsupported.`);
+      } else if (status === 429) {
+        failureReason = 'quota_exceeded';
+        console.error('[api/brief] Gemini API rate limit or quota exceeded (HTTP 429).');
+      } else {
+        console.error(`[api/brief] Gemini API request failed with HTTP status ${status}.`);
+      }
+      return res.status(502).json({ error: 'Clinical brief generation failed', reason: failureReason });
     }
 
     const data: any = await response.json();
     const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!candidateText || typeof candidateText !== 'string') {
-      return res.status(502).json({ error: 'Invalid model response format' });
+      console.error('[api/brief] Gemini API returned unexpected response format without candidate text.');
+      return res.status(502).json({ error: 'Invalid model response format', reason: 'model_error' });
     }
 
     // Guard (F4): Every number in the AI text must appear in the input text
@@ -136,8 +153,9 @@ CRITICAL CLINICAL & SECURITY RULES:
         }
       }
       if (!found) {
+        console.warn(`[api/brief] AI output rejected by number guard: unverified numeric value "${num}" detected.`);
         // Discard AI text on unauthorized number, trigger fallback
-        return res.status(502).json({ error: 'AI output failed number verification guard' });
+        return res.status(502).json({ error: 'AI output failed number verification guard', reason: 'number_mismatch' });
       }
     }
 
@@ -161,9 +179,17 @@ CRITICAL CLINICAL & SECURITY RULES:
     };
 
     return res.status(200).json(validated);
-  } catch {
+  } catch (err: any) {
     clearTimeout(timeoutId);
-    // Generic error returned to client, no internal errors or patient data leaked
-    return res.status(502).json({ error: 'Clinical brief generation failed' });
+    const isTimeout = err?.name === 'AbortError' || controller.signal.aborted;
+    if (isTimeout) {
+      console.warn(`[api/brief] Server-side timeout reached (${SERVER_TIMEOUT_MS}ms) while awaiting Gemini API response.`);
+    } else {
+      console.error('[api/brief] Unexpected serverless execution exception:', err?.message || 'Unknown error');
+    }
+    return res.status(502).json({ 
+      error: 'Clinical brief generation failed', 
+      reason: isTimeout ? 'timeout' : 'http_error' 
+    });
   }
 }

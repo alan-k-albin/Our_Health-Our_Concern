@@ -54,10 +54,8 @@ export interface DeterministicFindings {
     daysAgo: number;
     windowDays: number;
     hospital: string;
-    costInr: number;
     status: 'FLAGGED_DUPLICATE';
   }>;
-  totalSavingsInr: number;
   aiPhrasedSummary: string;
 }
 
@@ -165,7 +163,6 @@ export function evaluateDeterministicFindings(tests: SampleTestRecord[]): Determ
       daysAgo: mri.daysAgo,
       windowDays: 90,
       hospital: mri.hospitalName,
-      costInr: 7500,
       status: 'FLAGGED_DUPLICATE',
     });
   }
@@ -178,15 +175,12 @@ export function evaluateDeterministicFindings(tests: SampleTestRecord[]): Determ
       daysAgo: ct.daysAgo,
       windowDays: 60,
       hospital: ct.hospitalName,
-      costInr: 4500,
       status: 'FLAGGED_DUPLICATE',
     });
   }
 
-  const totalSavingsInr = duplicates.reduce((acc, d) => acc + d.costInr, 0);
-
   // Deterministically structured AI text phrased directly from the computed values
-  const aiPhrasedSummary = `Consolidated Longitudinal Analysis: Patient exhibits deterministic evidence of progressive renal functional deterioration over 12 months, characterized by serum creatinine elevation from ${firstCreat} to ${lastCreat} mg/dL (+${creatPct}%) and eGFR decline from ${firstEgfr} to ${lastEgfr} mL/min (consistent with Stage 3b CKD transition), alongside rising HbA1c (${firstHba1c}% → ${lastHba1c}%). Concurrently, cross-hospital duplicate detection flagged 2 recent high-cost diagnostic scans within their clinical validity windows (Brain MRI ${mri?.daysAgo || 24}d ago, Chest CT ${ct?.daysAgo || 18}d ago), averting ₹${totalSavingsInr.toLocaleString()} in redundant out-of-pocket expenditure and unnecessary radiation exposure. Recommended clinical focus: Renal protective dosing adjustments and glycemic optimization without repeating recent neuro- or thoracic imaging.`;
+  const aiPhrasedSummary = `Consolidated Longitudinal Analysis: Patient exhibits deterministic evidence of progressive renal functional deterioration over 12 months, characterized by serum creatinine elevation from ${firstCreat} to ${lastCreat} mg/dL (+${creatPct}%) and eGFR decline from ${firstEgfr} to ${lastEgfr} mL/min (consistent with Stage 3b CKD transition), alongside rising HbA1c (${firstHba1c}% → ${lastHba1c}%). Concurrently, cross-hospital duplicate detection flagged 2 recent diagnostic scans with prior results available within their clinical validity windows (Brain MRI ${mri?.daysAgo || 24}d ago, Chest CT ${ct?.daysAgo || 18}d ago), preventing redundant repeat testing and unnecessary radiation exposure. Recommended clinical focus: Renal protective dosing adjustments and glycemic optimization without repeating recent neuro- or thoracic imaging.`;
 
   return {
     creatinine: {
@@ -211,7 +205,6 @@ export function evaluateDeterministicFindings(tests: SampleTestRecord[]): Determ
       interpretation: 'HbA1c sustained drift above 8.0% reflects sub-optimal glycemic equilibrium.',
     },
     duplicates,
-    totalSavingsInr,
     aiPhrasedSummary,
   };
 }
@@ -269,10 +262,10 @@ export const SampleComplexReportCard: React.FC = () => {
   };
 
   const currentChart = chartConfigs[activeAnalyte];
-  const chartWidth = 520;
+  const chartWidth = 600;
   const chartHeight = 160;
-  const padLeft = 45;
-  const padRight = 30;
+  const padLeft = 70;
+  const padRight = 70;
   const padTop = 20;
   const padBottom = 30;
   const plotW = chartWidth - padLeft - padRight;
@@ -381,17 +374,17 @@ export const SampleComplexReportCard: React.FC = () => {
               </div>
             </div>
 
-            {/* 4. Cross-Hospital Duplicate Shield */}
-            <div className="p-3.5 rounded-xl border border-emerald-300 bg-emerald-50 space-y-1">
-              <div className="flex items-center justify-between text-xs font-semibold text-emerald-900">
-                <span>Duplicate Shield</span>
-                <span className="text-emerald-800 font-bold">2 Averted</span>
+            {/* 4. Cross-Hospital Duplicate Warnings */}
+            <div className="p-3.5 rounded-xl border border-sky-300 bg-sky-50 space-y-1">
+              <div className="flex items-center justify-between text-xs font-semibold text-sky-900">
+                <span>Duplicate Warnings</span>
+                <span className="text-sky-800 font-bold">{findings.duplicates.length} Prior Results</span>
               </div>
-              <div className="text-xl font-black text-emerald-950 font-mono flex items-center gap-1">
-                <span>₹{findings.totalSavingsInr.toLocaleString()}</span>
+              <div className="text-xl font-black text-sky-950 font-mono flex items-center gap-1">
+                <span>{findings.duplicates.length} Recent Scans</span>
               </div>
-              <div className="text-[11px] text-emerald-800">
-                Averted redundant MRI & CT scans
+              <div className="text-[11px] text-sky-800">
+                Possible duplicates — prior results available
               </div>
             </div>
           </div>
@@ -460,8 +453,9 @@ export const SampleComplexReportCard: React.FC = () => {
                   strokeDasharray="3,3"
                 />
                 <text
-                  x={padLeft + 6}
-                  y={refTopY + 12}
+                  x={padLeft + plotW - 6}
+                  y={Math.max(14, refTopY - 4)}
+                  textAnchor="end"
                   fill="#059669"
                   fontSize="9"
                   fontWeight="bold"
@@ -538,7 +532,7 @@ export const SampleComplexReportCard: React.FC = () => {
             <div className="flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-amber-600" />
               <h4 className="font-bold text-xs sm:text-sm text-slate-900">
-                Flagged Cross-Hospital Duplicate Tests (Averted ₹{findings.totalSavingsInr.toLocaleString()})
+                Cross-Hospital Duplicate Warnings (Prior Results Available)
               </h4>
             </div>
 
@@ -546,29 +540,47 @@ export const SampleComplexReportCard: React.FC = () => {
               {findings.duplicates.map((dup, idx) => (
                 <div
                   key={idx}
-                  className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/80 flex items-start justify-between gap-3 shadow-2xs"
+                  className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/80 space-y-3 shadow-2xs"
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-xs text-amber-950">{dup.testName}</span>
-                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 font-bold">
-                        {dup.testCode}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-xs text-amber-950">{dup.testName}</span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 font-bold">
+                          {dup.testCode}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-amber-900">
+                        Performed <strong>{dup.daysAgo} days ago</strong> at {dup.hospital}
+                      </div>
+                      <div className="text-[10px] text-amber-800">
+                        Standard validity window: <strong>{dup.windowDays} days</strong> • System warns; doctor decides
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-[10px] font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded border border-amber-300 inline-block">
+                        Possible duplicate - prior result available
                       </span>
                     </div>
-                    <div className="text-[11px] text-amber-900">
-                      Performed <strong>{dup.daysAgo} days ago</strong> at {dup.hospital}
-                    </div>
-                    <div className="text-[10px] text-amber-800">
-                      Standard validity window: <strong>{dup.windowDays} days</strong> • Prior result available
-                    </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300 block">
-                      Saved ₹{dup.costInr.toLocaleString()}
-                    </span>
-                    <span className="text-[9px] text-amber-700 font-bold uppercase mt-1 block">
-                      Duplicate Blocked
-                    </span>
+
+                  {/* Actions: Use prior result vs Order new scan anyway */}
+                  <div className="flex items-center gap-2 pt-2 border-t border-amber-200">
+                    <button
+                      type="button"
+                      onClick={() => alert(`Using prior result for ${dup.testName} from ${dup.hospital}. New test avoided.`)}
+                      className="flex-1 py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition shadow-xs flex items-center justify-center gap-1"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Use prior result</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => alert(`Ordering new scan for ${dup.testName} as clinically indicated.`)}
+                      className="py-1.5 px-2.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 font-bold text-[11px] transition"
+                    >
+                      Order new scan anyway
+                    </button>
                   </div>
                 </div>
               ))}

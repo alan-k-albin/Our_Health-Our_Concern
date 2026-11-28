@@ -21,6 +21,7 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { storageService } from '../services/storage';
+import { getApprovedPatientSummary, PatientSummary } from '../services/patientSummary';
 import { 
   derivePinWrappingKey, 
   unwrapPrivateKey, 
@@ -98,6 +99,17 @@ export const CardWallet: React.FC = () => {
     const saved = localStorage.getItem('carereceipt_demo_mode');
     return saved !== null ? saved === 'true' : false;
   });
+
+  const [patientSummary, setPatientSummary] = useState<PatientSummary | null>(null);
+  const [summaryLang, setSummaryLang] = useState<'en' | 'hi' | 'ml'>('en');
+
+  useEffect(() => {
+    if (activePatient) {
+      setPatientSummary(getApprovedPatientSummary(activePatient.id));
+    } else {
+      setPatientSummary(null);
+    }
+  }, [activePatient]);
 
   useEffect(() => {
     const demoHandler = () => {
@@ -816,6 +828,69 @@ export const CardWallet: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* Patient Care Summary Card (Approved by Doctor) */}
+          {patientSummary && patientSummary.approvedByDoctor && (
+            <div className="bg-white rounded-2xl p-5 shadow-sm border border-teal-200 space-y-3">
+              <div className="flex items-center justify-between border-b border-teal-100 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-teal-600" />
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900">Doctor Care Summary</h3>
+                    <p className="text-[11px] text-teal-700">Reviewed & Approved by {patientSummary.doctorName}</p>
+                  </div>
+                </div>
+
+                {/* Multilingual Switcher Tabs */}
+                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setSummaryLang('en')}
+                    className={`px-2 py-0.5 rounded transition ${
+                      summaryLang === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    EN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSummaryLang('hi')}
+                    className={`px-2 py-0.5 rounded transition ${
+                      summaryLang === 'hi' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    HI
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSummaryLang('ml')}
+                    className={`px-2 py-0.5 rounded transition ${
+                      summaryLang === 'ml' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    ML
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 text-xs text-slate-700">
+                <div className="p-2.5 rounded-lg bg-teal-50/50 border border-teal-100 space-y-0.5">
+                  <span className="font-bold text-teal-950 uppercase tracking-wider text-[10px]">What was found</span>
+                  <p className="leading-relaxed">{patientSummary[summaryLang].whatWasFound}</p>
+                </div>
+
+                <div className="p-2.5 rounded-lg bg-teal-50/50 border border-teal-100 space-y-0.5">
+                  <span className="font-bold text-teal-950 uppercase tracking-wider text-[10px]">Next steps</span>
+                  <p className="leading-relaxed">{patientSummary[summaryLang].nextSteps}</p>
+                </div>
+
+                <div className="p-2.5 rounded-lg bg-teal-50/50 border border-teal-100 space-y-0.5">
+                  <span className="font-bold text-teal-950 uppercase tracking-wider text-[10px]">When to return</span>
+                  <p className="leading-relaxed">{patientSummary[summaryLang].whenToReturn}</p>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Column: Verified Receipts & Recovery */}

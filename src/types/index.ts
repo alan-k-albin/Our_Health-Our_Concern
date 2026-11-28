@@ -177,7 +177,10 @@ export type FallbackReason =
   | 'http_error' 
   | 'schema_invalid' 
   | 'number_mismatch' 
-  | 'not_configured';
+  | 'not_configured'
+  | 'invalid_key'
+  | 'model_error'
+  | 'quota_exceeded';
 
 export type BriefStatus = 'AI response used' | `Fallback used: ${FallbackReason}`;
 

@@ -3,7 +3,7 @@ import { DUPLICATE_RULES } from '../config/duplicateRules';
 import { analyzeAllBiomarkerTrends } from './trendEngine';
 import { liveTraceService } from './liveTrace';
 
-const CLIENT_TIMEOUT_MS = 20000; // 20 seconds client-side timeout
+export const CLIENT_TIMEOUT_MS = 55000; // 55 seconds client-side timeout
 
 /**
  * Notice required across UI and brief generation

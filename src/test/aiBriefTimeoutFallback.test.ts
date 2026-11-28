@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fetchClinicalBrief } from '../services/aiBrief';
+import { fetchClinicalBrief, CLIENT_TIMEOUT_MS } from '../services/aiBrief';
 import { SEED_PATIENTS, SEED_RECEIPTS } from '../data/seedData';
 import { DecryptedRecordPayload } from '../types';
 
@@ -29,7 +29,10 @@ describe('AI Clinical Brief Timeout & Fallback Path', () => {
   });
 
   it('handles client-side fetch timeout and falls back to rule-based summary', async () => {
-    // Simulate browser aborting after 20s timeout
+    // Assert client-side fetch timeout is configured to 55s
+    expect(CLIENT_TIMEOUT_MS).toBe(55000);
+
+    // Simulate browser aborting after 55s timeout
     const abortError = new Error('The user aborted a request.');
     abortError.name = 'AbortError';
 

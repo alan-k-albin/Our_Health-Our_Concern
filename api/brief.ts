@@ -15,7 +15,7 @@ interface ValidatedBriefResponse {
 }
 
 const MAX_BODY_BYTES = 20480; // 20 KB limit
-const SERVER_TIMEOUT_MS = 18000; // 18 seconds server-side timeout
+export const SERVER_TIMEOUT_MS = 50000; // 50 seconds server-side timeout
 
 function extractNumbersFromString(text: string): Set<number> {
   const matches = text.match(/\b\d+(?:\.\d+)?\b/g) || [];

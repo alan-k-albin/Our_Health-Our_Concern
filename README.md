@@ -67,10 +67,7 @@ Client bundle
                                 (would be HSM-held server-side in production)
 
 Vercel serverless (/api/brief)
-  └── Gemini AI proxy — GEMINI_API_KEY server-side only, never client-exposed
-```
-
-> See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full threat model, complete field-by-field plaintext visibility matrix, KDF parameters, sequence diagrams, and queue privacy analysis.
+  └── Gemini AI proxy — GEMINI_API_KEY server-side only
 
 
 ## Quick Start
@@ -80,18 +77,7 @@ Vercel serverless (/api/brief)
 - A Firebase project with Firestore + Anonymous Auth enabled
 - (Optional) Vercel account with `GEMINI_API_KEY` for the AI brief proxy
 
-### Setup
 
-```bash
-git clone https://github.com/alan-k-albin/Our_Health-Our_Concern
-cd Our_Health-Our_Concern
-npm install
-cp .env.example .env
-# Edit .env with your Firebase config (see .env.example for all keys)
-npm run dev
-```
-
-The app runs at `http://localhost:5173`.
 
 > The AI brief (`/api/brief`) requires `GEMINI_API_KEY` server-side. When running locally without it, the app automatically falls back to a deterministic rule-based summary (`Rule-based summary (AI unavailable)`) — no crash, no error shown to the user.
 

@@ -72,15 +72,6 @@ Vercel serverless (/api/brief)
 
 > See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full threat model, complete field-by-field plaintext visibility matrix, KDF parameters, sequence diagrams, and queue privacy analysis.
 
-### Key Privacy & Safety Guarantees
-- Decrypted narrative data lives **only in transient memory** for the 10-minute active session; cleared on re-lock, unmount, or route navigation.
-- Zero plaintext medical findings, impressions, vitals, or clinical narrative stored in Firestore or localStorage.
-- Patient name, age, and accessibility profile are stored in plaintext in `patients`; diagnostic test names are visible in `receipts` and `encrypted_records` metadata.
-- PIN is never stored; card secret never leaves the card device.
-- Software cards are exposed to offline brute-force if stolen — production requires a hardware Secure Element (see Architecture doc).
-- AI never makes clinical decisions: always labeled *"Clinician decides. AI output not clinically validated."*
-
----
 
 ## Quick Start
 
@@ -104,46 +95,8 @@ The app runs at `http://localhost:5173`.
 
 > The AI brief (`/api/brief`) requires `GEMINI_API_KEY` server-side. When running locally without it, the app automatically falls back to a deterministic rule-based summary (`Rule-based summary (AI unavailable)`) — no crash, no error shown to the user.
 
-### Environment Variables
 
-| Variable | Where | Purpose |
-|---|---|---|
-| `VITE_FIREBASE_API_KEY` | Vite (client) | Firebase Web API key |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Vite (client) | Firebase auth domain |
-| `VITE_FIREBASE_PROJECT_ID` | Vite (client) | Firestore project |
-| `VITE_FIREBASE_STORAGE_BUCKET` | Vite (client) | Firebase storage bucket |
-| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Vite (client) | Firebase sender ID |
-| `VITE_FIREBASE_APP_ID` | Vite (client) | Firebase App ID |
-| `GEMINI_API_KEY` | Server only | Gemini AI proxy (never VITE_-prefixed) |
-| `GEMINI_MODEL` | Server only | Model name, e.g. `gemini-2.5-flash` |
 
-### Available Routes
-
-| Route | Role |
-|---|---|
-| `/` | Landing page |
-| `/kiosk` | Patient self-service kiosk (multilingual, voice prompts, accessibility profile) |
-| `/card` | Virtual Health Card wallet & phone-to-doctor transfer |
-| `/doctor` | Doctor console (duplicate check, biomarker trends, AI brief, break-glass) |
-| `/lab` | Lab portal (issue signed receipts with DEMO KEYS) |
-| `/radiology` | Radiology portal (issue signed receipts with DEMO KEYS) |
-| `/pharmacy` | Pharmacy (dispense, pictorial schedule, "Open WhatsApp with this message") |
-| `/map` | SVG floor map with Dijkstra step-free wheelchair routing |
-| `/admin-proof` | Live ciphertext and hash-chained audit log verification |
-
----
-
-## Running Tests & Verification
-
-```bash
-npm test -- --run          # all 83 unit tests passing
-npx tsc --noEmit           # strict TypeScript compilation check (0 errors)
-npm run build              # production Vite bundle build
-```
-
----
-
-## 3-Minute Demo Walkthrough
 
 ### 1. Kalyani Amma at the Kiosk (Priority & Step-Free Route)
 - Navigate to `/kiosk`.
@@ -183,38 +136,7 @@ npm run build              # production Vite bundle build
 
 ---
 
-## What is Simulated vs Verifiable
 
-| Component | What is Verifiable in Code | What is Simulated for the Prototype |
-|---|---|---|
-| **Receipt Verification** | Real ECDSA P-256 signature verification over SHA-256 report hash | Demo hospital private keys bundled in client instead of HSMs |
-| **Record Encryption** | Real ECDH P-256 + HKDF + AES-256-GCM encryption/decryption | Simulated multi-hospital data generated from synthetic seed scripts |
-| **Duplicate Warning** | Deterministic recency window and modality duplicate rules | Test prices (₹4,500) and radiation (mSv) are illustrative assumptions |
-| **Phone Handshake** | Ephemeral ECDH key agreement, AES-GCM ciphertext, SHA-256 match code | Browser-to-browser sync via Firestore channels instead of WebRTC/Bluetooth |
-| **Smart Queue** | Deterministic 1-in-10 interleaving and Web Audio / visual alerts | Simulated multi-department ticket stream in component state |
-| **Trend & Safety** | Deterministic linear regression, drift detection, and drug interaction table | Drug catalogue and interaction rules are seeded demo tables |
-| **AI Brief** | Strict JSON schema validation, numeric verification guard, rule-based fallback | Cloud Gemini Flash proxy instead of on-premise hospital edge model |
-| **Emergency Break-Glass** | Real Shamir 2-of-3 secret reconstruction in memory | Key shares stored in memory state rather than physical officer smartcards |
-| **Accessible Navigation** | Real client-side Dijkstra algorithm with wheelchair/step-free constraints | 15-node floorplan represents a synthetic hospital pavilion |
-
----
-
-## Known Limitations (Honest Disclosure)
-
-| Limitation | Detail |
-|---|---|
-| **PIN brute-force on stolen card** | Client-side rate limiting does not protect a stolen card; production requires a hardware Secure Element |
-| **Demo keys in bundle** | Hospital private keys ship in the client bundle for demo signing; production would use HSM-held server-side keys |
-| **Metadata visible centrally** | Signed receipt metadata (test code, date, issuer, hash) is readable centrally in Firestore; records are encrypted |
-| **AI vendor sees minimized summary** | Cloud serverless model receives relative dates and numeric findings; production requires on-premise models |
-| **Kiosk key generation shortcut** | Browser generates patient keys at kiosk for demo onboarding; production cards minted at authenticated desks |
-| **Anonymous auth access** | Any site visitor receives an anonymous auth token; production requires enterprise hospital staff RBAC |
-| **Translations need native review** | Hindi and Malayalam strings are labelled "(needs native review)" throughout |
-| **No ABDM/ABHA integration** | Health card is standalone; real production would link to India's Ayushman Bharat Digital Mission |
-| **Synthetic data only** | All patient records, test results, and receipts are generated; no real medical data |
-| **`patientPublicId` is pseudonymous** | Visit patterns can be linked across departments by an observer with Firestore access |
-
----
 
 ## Roadmap (Post-Hackathon)
 
